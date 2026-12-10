@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/store.css">
+<link rel="stylesheet" href="css/upgrade.css">
+</head>
+<body class="store">
+<header class="hdr"><div class="hdr-main" style="grid-template-columns:auto 1fr auto"><a class="logo" href="index.html" id="logo">Real<b>POS</b></a><span></span><div class="actions"><a class="hbtn" href="index.html"><span>Back to shop</span></a></div></div></header>
+<main class="page-wrap"><article class="doc" id="doc"><p class="muted">Loading…</p></article></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id), esc = RP.esc;
+  await RP.settingsReady;
+  $("logo").textContent = RP.cfg.SHOP_NAME || "Shop";
+  const slug = (new URLSearchParams(location.search).get("slug") || "").toLowerCase();
+  if (!RP.db || !/^[a-z0-9-]+$/.test(slug)) { $("doc").innerHTML = "<p>Page not found.</p>"; return; }
+  const { data } = await RP.db.from("pages").select("title,body,updated_at").eq("slug", slug).eq("active", true).maybeSingle();
+  if (!data) { $("doc").innerHTML = "<p>Page not found.</p>"; return; }
+  document.title = data.title + " · " + (RP.cfg.SHOP_NAME || "Shop");
+  // Plain text only: "# Heading" lines become headings, blank lines separate paragraphs. Nothing is rendered as HTML.
+  const html = String(data.body || "").split(/\n{2,}|\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => /^#\s+/.test(l) ? `<h2>${esc(l.replace(/^#\s+/, ""))}</h2>` : `<p>${esc(l)}</p>`).join("");
+  $("doc").innerHTML = `<h1>${esc(data.title)}</h1>${html}<p class="muted" style="font-size:.8rem">Last updated ${new Date(data.updated_at).toLocaleDateString("en-IN")}</p>`;
+})();
+</script>
+</body>
+</html>

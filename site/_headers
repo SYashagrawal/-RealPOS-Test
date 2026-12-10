@@ -1,0 +1,18 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self)
+  Cache-Control: public, max-age=0, must-revalidate
+/js/config.js
+  Cache-Control: no-store
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+/pos.html
+  X-Robots-Tag: noindex, nofollow
+/salesman.html
+  X-Robots-Tag: noindex, nofollow
+/delivery.html
+  X-Robots-Tag: noindex, nofollow
+/staff-workspace.html
+  X-Robots-Tag: noindex, nofollow

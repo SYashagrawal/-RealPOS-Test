@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/upgrade.css">
+</head>
+<body class="customer-auth">
+<main class="auth">
+  <section class="panel">
+    <div class="box">
+      <a class="logo auth-brand" id="authBrand" href="index.html">Real<b>POS</b></a>
+      <h1 id="hTitle">Welcome back</h1>
+      <p class="sub" id="hSub">Sign in to shop, track orders and manage your account.</p>
+      <div class="tabs" role="tablist">
+        <button id="tabIn" class="on" type="button">Sign in</button>
+        <button id="tabUp" type="button">Create account</button>
+      </div>
+
+      <form id="formIn" class="stack">
+        <div><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="username" required placeholder="you@example.com"></div>
+        <div><label for="inPass">Password</label><input id="inPass" type="password" autocomplete="current-password" required></div>
+        <button class="btn block" type="submit" style="min-height:48px">Sign in</button>
+      <a href="reset.html">Forgot password?</a></form>
+
+      <form id="formUp" class="stack hidden">
+        <div><label for="upName">Full name</label><input id="upName" autocomplete="name" required></div>
+        <div><label for="upEmail">Email</label><input id="upEmail" type="email" autocomplete="email" required placeholder="you@example.com"></div>
+        <div><label for="upPass">Password (at least 8 characters)</label><input id="upPass" type="password" minlength="8" autocomplete="new-password" required></div>
+        <button class="btn block" type="submit" style="min-height:48px">Create customer account</button>
+        <p class="muted" style="font-size:.82rem;margin:0">Your account helps you save addresses and shop again easily.</p>
+      </form>
+
+      <p id="cfgWarn" class="badge warn hidden" style="margin-top:14px">Set your Supabase URL and key in js/config.js</p>
+      <a class="auth-home" href="index.html">&larr; Back to the shop</a>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  RP.settingsReady.then(()=>{RP.setShopLogo($("authBrand"));document.title="Sign in · "+(RP.cfg.SHOP_NAME||"Shop");});
+  const show = up => {
+    $("formIn").classList.toggle("hidden", up);
+    $("formUp").classList.toggle("hidden", !up);
+    $("tabIn").classList.toggle("on", !up);
+    $("hTitle").textContent = up ? "Create your account" : "Welcome back";
+    $("hSub").textContent = up ? "Sign up to place orders and track deliveries." : "Sign in to shop, track orders and manage your account.";
+    $("tabUp").classList.toggle("on", up);
+  };
+  $("tabIn").onclick = () => show(false);
+  $("tabUp").onclick = () => show(true);
+
+  if (!RP.configured) $("cfgWarn").classList.remove("hidden");
+
+  async function routeByRole() {
+    const p = await RP.profile();
+    if (!p) return false;
+    if (!p.active) { await RP.db.auth.signOut(); RP.toast("This account is disabled", true); return false; }
+    const next = new URLSearchParams(location.search).get("next");
+    if (p.role === "customer" && next && /^[a-z0-9\-]+\.html$/i.test(next)) location.replace(next);
+    else location.replace(RP.home(p.role));
+    return true;
+  }
+
+  // Already signed in? Go straight to the right place.
+  if (RP.db) routeByRole().catch(()=>RP.toast("Could not check your session. Please try again.",true));
+
+  $("formIn").onsubmit = async e => {
+    e.preventDefault();
+    if (!RP.db) return RP.toast("Supabase is not configured yet", true);
+    const btn = e.submitter; btn.disabled = true;
+    try { const { error } = await RP.db.auth.signInWithPassword({ email: $("inEmail").value.trim(), password: $("inPass").value });
+    if (error) { btn.disabled = false; return RP.toast(error.message, true); }
+    if (!(await routeByRole())) {RP.toast("Could not load your account. Try again.",true);btn.disabled = false;} } catch(e) {RP.toast(e.message||"Sign-in unavailable",true);btn.disabled=false;}
+  };
+
+  $("formUp").onsubmit = async e => {
+    e.preventDefault();
+    if (!RP.db) return RP.toast("Supabase is not configured yet", true);
+    const btn = e.submitter; btn.disabled = true;
+    try { const { data, error } = await RP.db.auth.signUp({
+      email: $("upEmail").value.trim(), password: $("upPass").value,
+      options: { emailRedirectTo: RP.ROOT + "login.html", data: { full_name: $("upName").value.trim() } }
+    });
+    btn.disabled = false;
+    if (error) return RP.toast(error.message, true);
+    if (data.session) { await routeByRole(); }
+    else { RP.toast("Check your email to confirm, then sign in"); show(false); } }catch(e){RP.toast(e.message||"Sign-up unavailable",true);btn.disabled=false;}
+  };
+})();
+</script>
+</body>
+</html>
