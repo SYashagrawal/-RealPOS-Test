@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Products · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  dialog{border:0;border-radius:var(--r);padding:20px;width:min(560px,94vw);background:var(--surface);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  .fgrid .full{grid-column:1/-1}
+  .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--bg)}
+  .toolbar{display:grid;gap:8px;grid-template-columns:1fr}
+  @media(min-width:700px){.toolbar{grid-template-columns:2fr 1fr 1fr auto auto auto}}
+</style>
+<link rel="stylesheet" href="../css/upgrade.css">
+</head>
+<body class="erp">
+<div id="root"></div>
+
+<dialog id="dlgProduct">
+  <form id="formProduct" class="stack" method="dialog">
+    <h2 id="pTitle">Add product</h2>
+    <div class="fgrid">
+      <div class="full"><label>Name</label><input id="f_name" required maxlength="160"></div>
+      <div><label>SKU</label><input id="f_sku" maxlength="60"></div>
+      <div><label>Barcode</label><input id="f_barcode" maxlength="60" inputmode="numeric"></div>
+      <div><label>Category</label><select id="f_cat"></select></div>
+      <div><label>HSN code</label><input id="f_hsn" maxlength="12" inputmode="numeric"></div>
+      <div><label>Pack size / unit (shown on shop)</label><input id="f_unit" maxlength="30" placeholder="e.g. 1 kg, 500 ml, 6 pcs"></div>
+      <div><label>GST rate %</label><input id="f_gst" type="number" min="0" max="40" step="0.01" value="18" required></div>
+      <div><label>MRP (incl. GST)</label><input id="f_mrp" type="number" min="0" step="0.01"></div>
+      <div><label>Selling price (incl. GST)</label><input id="f_price" type="number" min="0" step="0.01" required></div>
+      <div><label>Cost price</label><input id="f_cost" type="number" min="0" step="0.01" value="0"></div>
+      <div class="full"><label>Image URL (compressed WebP on a CDN)</label><input id="f_img" type="url" placeholder="https://..."></div>
+      <div><label>Brand</label><input id="f_brand"></div><div><label>Manufacturer</label><input id="f_manufacturer"></div><div><label>POS price (blank uses website price)</label><input id="f_pos_price" type="number" min="0" step=".01"></div><div><label>Salesman price</label><input id="f_salesman_price" type="number" min="0" step=".01"></div><div><label>Delivery time</label><select id="f_eta"><option value="">Store default</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="1440">1 day</option><option value="custom">Custom</option></select></div><div><label>Custom minutes (if selected)</label><input id="f_delivery_minutes" type="number" min="1" step="1"></div><div><label>Return days (0 = not offered)</label><input id="f_return_days" type="number" min="0" step="1"></div><div><label>Exchange days</label><input id="f_exchange_days" type="number" min="0" step="1"></div><div><label>Replacement days</label><input id="f_replacement_days" type="number" min="0" step="1"></div><div><label>Homepage rank</label><input id="f_store_rank" type="number" step="1" min="0" placeholder="0"></div><div><label>Custom badge</label><input id="f_badge" maxlength="30" placeholder="e.g. Best seller"></div><div><label><input type="checkbox" id="f_featured" style="width:auto;min-height:0"> Show in featured section</label></div><div class="full"><label>Additional image URLs (one HTTPS URL per line)</label><textarea id="f_images" rows="3"></textarea></div><div class="full"><label>Recommended products — search by name / barcode</label><input id="recSearch" placeholder="Search products"><div id="recResults" class="row wrap"></div><div id="recSelected" class="row wrap"></div></div><div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
+      <div><label><input type="checkbox" id="f_online" style="width:auto;min-height:0"> Show in online store</label></div>
+      <div><label><input type="checkbox" id="f_active" style="width:auto;min-height:0"> Active</label></div>
+    </div>
+    <div class="row between">
+      <button type="button" class="btn ghost" id="pCancel">Cancel</button>
+      <button type="submit" class="btn" id="pSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgStock">
+  <form id="formStock" class="stack" method="dialog">
+    <h2 id="sTitle">Set stock</h2>
+    <p class="muted" id="sInfo"></p>
+    <div><label>New quantity</label><input id="s_qty" type="number" min="0" step="1" required></div><div><label>Reorder alert threshold</label><input id="s_threshold" type="number" min="0" step="1" required value="0"></div>
+    <div><label>Reason</label>
+      <select id="s_reason"><option>opening stock</option><option>correction</option><option>damage</option><option>other</option></select></div>
+    <div class="row between">
+      <button type="button" class="btn ghost" id="sCancel">Cancel</button>
+      <button type="submit" class="btn">Update</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgCats">
+  <div class="stack">
+    <h2>Categories</h2>
+    <form id="formCat" class="row"><input id="c_name" placeholder="New category name" maxlength="80" required><button class="btn" type="submit">Add</button></form>
+    <div id="catList" class="stack"></div>
+    <div class="right"><button class="btn ghost" id="cClose" type="button">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgImport" style="width:min(640px,96vw)">
+  <div class="stack">
+    <h2>Import products from CSV</h2>
+    <p class="muted" style="margin:0">One row per product. Required columns: <b>name</b> and <b>price</b>. Optional: category, unit, sku, barcode, hsn, gst_rate, mrp, cost, stock, image_url, description, show_online (yes/no). A row whose <b>sku</b> already exists updates that product. Stock is set for the outlet selected on this page.</p>
+    <div class="row" style="flex-wrap:wrap"><button class="btn ghost" id="impTpl" type="button">Download template</button><input id="impFile" type="file" accept=".csv,text/csv" style="max-width:300px"></div>
+    <div id="impPrev" class="muted"></div>
+    <div class="row between"><button class="btn ghost" id="impClose" type="button">Close</button><button class="btn" id="impGo" type="button" disabled>Import</button></div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("products", "Products", async (el) => {
+  const db = RP.db, $ = id => document.getElementById(id), esc = RP.esc;
+  const PAGE = 30;
+  const costOf = p => { const c = p && p.product_costs; return Number(Array.isArray(c) ? c[0]?.cost : c?.cost) || 0; };
+  let outlets = [], outletId = null, cats = [], rows = [], total = 0, q = "", catFilter = "", editing = null, stockFor = null;
+
+  el.innerHTML = `
+    <div class="toolbar" style="margin-bottom:12px">
+      <input id="q" type="search" placeholder="Search name, SKU or barcode">
+      <select id="catF"><option value="">All categories</option></select>
+      <select id="outF"></select>
+      <button class="btn ghost" id="btnImport" type="button">Import CSV</button>
+      <button class="btn ghost" id="btnCats" type="button">Categories</button>
+      <button class="btn" id="btnAdd" type="button">+ Product</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th></th><th>Product</th><th>Category</th><th class="right">Price</th><th>GST</th><th class="right">Stock</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
+    </table></div>
+    <div class="row between" style="margin-top:12px"><span class="muted" id="count"></span><button class="btn ghost hidden" id="more" type="button">Load more</button></div>`;
+
+  async function loadMeta() {
+    const [o, c] = await Promise.all([
+      db.from("outlets").select("*").eq("active", true).order("created_at"),
+      db.from("categories").select("*").order("sort").order("name")
+    ]);
+    outlets = o.data || []; cats = c.data || [];
+    if (!outletId && outlets.length) outletId = outlets[0].id;
+    $("outF").innerHTML = outlets.map(x => `<option value="${x.id}" ${x.id === outletId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    $("catF").innerHTML = `<option value="">All categories</option>` + cats.map(x => `<option value="${x.id}" ${x.id === catFilter ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    $("f_cat").innerHTML = `<option value="">— none —</option>` + cats.filter(x => x.active).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  }
+
+  async function load(reset) {
+    if (reset) rows = [];
+    let query = db.from("products").select("*, categories(name), stock(qty,outlet_id,reorder_level), product_costs(cost)", { count: "exact" }).order("store_rank",{ascending:false}).order("name").range(rows.length, rows.length + PAGE - 1);
+    const s = q.replace(/[,()%*]/g, " ").trim();
+    if (s) query = query.or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`);
+    if (catFilter) query = query.eq("category_id", catFilter);
+    const { data, count, error } = await query;
+    if (error) return RP.toast(error.message, true);
+    rows = rows.concat(data || []); total = count || 0;
+    draw();
+  }
+
+  function draw() {
+    const body = rows.map(p => {
+      const st = (p.stock || []).find(x => x.outlet_id === outletId);
+      const qty = st ? st.qty : 0;
+      return `<tr>
+        <td>${p.image_url ? `<img class="thumb" loading="lazy" src="${esc(p.image_url)}" alt="">` : `<div class="thumb"></div>`}</td>
+        <td><b>${esc(p.name)}</b>${p.featured?'<span class="badge" style="margin-left:6px">Featured</span>':''}<div class="muted" style="font-size:.78rem">${esc(p.sku || p.barcode || "")}</div></td>
+        <td>${esc(p.categories?.name || "—")}</td>
+        <td class="right">${RP.inr(p.price)}</td>
+        <td>${p.gst_rate}%</td>
+        <td class="right"><b class="${qty <= 0 ? "" : ""}">${qty}</b></td>
+        <td>${p.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Hidden</span>'}</td>
+        <td class="right"><button class="btn ghost" data-edit="${p.id}" style="min-height:34px">Edit</button>
+            <button class="btn ghost" data-stock="${p.id}" style="min-height:34px">Stock</button></td></tr>`;
+    }).join("");
+    $("rows").innerHTML = body || `<tr><td colspan="8" class="muted">No products yet. Add a category, then your first product.</td></tr>`;
+    $("count").textContent = `${rows.length} of ${total}`;
+    $("more").classList.toggle("hidden", rows.length >= total);
+  }
+
+  // ---- search / filters
+  let t; $("q").oninput = e => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; load(true); }, 300); };
+  $("catF").onchange = e => { catFilter = e.target.value; load(true); };
+  $("outF").onchange = e => { outletId = e.target.value; draw(); };
+  $("more").onclick = () => load(false);
+
+  // ---- product dialog
+  const num = v => (v === "" || v == null ? null : Number(v));
+  let recommended=new Map();
+  function drawRecommended(){ $('recSelected').innerHTML=[...recommended].map(([id,name])=>`<button type="button" class="btn ghost" data-remove-rec="${id}">${esc(name)} ×</button>`).join(''); }
+  $('recSelected').onclick=e=>{const b=e.target.closest('[data-remove-rec]');if(b){recommended.delete(b.dataset.removeRec);drawRecommended();}};
+  $('recSearch').oninput=async()=>{const q=$('recSearch').value.trim().replace(/[,()%*]/g,' ');if(!q){$('recResults').innerHTML='';return;}const r=await db.from('products').select('id,name').or(`name.ilike.%${q}%,barcode.ilike.%${q}%`).limit(12);$('recResults').innerHTML=(r.data||[]).map(x=>`<button type="button" class="btn ghost" data-rec="${x.id}">${esc(x.name)}</button>`).join('');$('recResults').onclick=e=>{const b=e.target.closest('[data-rec]');if(b&&b.dataset.rec!==editing?.id){recommended.set(b.dataset.rec,b.textContent);drawRecommended();}};};
+  async function openProduct(p) {
+    editing = p || null;
+    $("pTitle").textContent = p ? "Edit product" : "Add product";
+    const set = (id, v) => ($(id).value = v ?? "");
+    set("f_name", p?.name); set("f_sku", p?.sku); set("f_barcode", p?.barcode); set("f_cat", p?.category_id || "");
+    set("f_hsn", p?.hsn); set("f_gst", p?.gst_rate ?? 18); set("f_mrp", p?.mrp); set("f_price", p?.price);
+    set("f_unit", p?.unit); set("f_cost", p?.product_costs?.cost ?? (Array.isArray(p?.product_costs)?p.product_costs[0]?.cost:null));
+    ['brand','manufacturer','pos_price','salesman_price','delivery_minutes','return_days','exchange_days','replacement_days','store_rank','badge'].forEach(k=>set('f_'+k,p?.[k]??''));
+    set('f_eta',p?.delivery_minutes?([10,30,1440].includes(p.delivery_minutes)?String(p.delivery_minutes):'custom'):'');$('f_featured').checked=!!p?.featured; set('f_images',(p?.image_urls||[]).join('\n'));recommended=new Map((p?.recommended_ids||[]).map(id=>[id,id]));if(recommended.size){const r=await db.from('products').select('id,name').in('id',[...recommended.keys()]);(r.data||[]).forEach(x=>recommended.set(x.id,x.name));}drawRecommended();$('recResults').innerHTML='';$('recSearch').value=''; set("f_img", p?.image_url); set("f_desc", p?.description);
+    $("f_online").checked = p ? p.show_online : true; $("f_active").checked = p ? p.active : true;
+    $("dlgProduct").showModal();
+  }
+  $("btnAdd").onclick = () => openProduct(null);
+  $("pCancel").onclick = () => $("dlgProduct").close();
+  $("formProduct").onsubmit = async e => {
+    e.preventDefault();
+    const rec = {
+      name: $("f_name").value.trim(), sku: $("f_sku").value.trim() || null, barcode: $("f_barcode").value.trim() || null,
+      category_id: $("f_cat").value || null, hsn: $("f_hsn").value.trim() || null, gst_rate: num($("f_gst").value) ?? 18,
+      unit: $("f_unit").value.trim() || null, mrp: num($("f_mrp").value), price: num($("f_price").value),
+      image_url: $("f_img").value.trim() || null, description: $("f_desc").value.trim() || null,
+      show_online: $("f_online").checked, active: $("f_active").checked,
+      brand:$('f_brand').value.trim()||null,manufacturer:$('f_manufacturer').value.trim()||null,pos_price:num($('f_pos_price').value),salesman_price:num($('f_salesman_price').value),delivery_minutes:num($('f_eta').value==='custom'?$('f_delivery_minutes').value:$('f_eta').value),return_days:num($('f_return_days').value)||0,exchange_days:num($('f_exchange_days').value)||0,replacement_days:num($('f_replacement_days').value)||0,store_rank:parseInt($('f_store_rank').value||'0',10)||0,badge:$('f_badge').value.trim()||null,featured:$('f_featured').checked,image_urls:$('f_images').value.split(/\n/).map(x=>x.trim()).filter(Boolean),recommended_ids:[...recommended.keys()]
+    };
+    if(rec.image_urls.some(u=>!/^https:\/\//i.test(u)))return RP.toast("Use HTTPS image URLs",true);if($("f_eta").value==="custom"&&!rec.delivery_minutes)return RP.toast("Enter custom delivery minutes",true);$("pSave").disabled = true;
+    let res, pid = editing && editing.id;
+    if (editing) res = await db.from("products").update(rec).eq("id", pid);
+    else { res = await db.from("products").insert(rec).select("id").single(); if (!res.error) pid = res.data.id; }
+    if (!res.error && $("f_cost").value!=="") res = await db.from("product_costs").upsert({ product_id: pid, cost: num($("f_cost").value) ?? 0 });
+    $("pSave").disabled = false;
+    if (res.error) return RP.toast(res.error.message.includes("duplicate") ? "SKU or barcode already exists" : res.error.message, true);
+    $("dlgProduct").close(); RP.toast("Saved"); load(true);
+  };
+
+  // ---- stock dialog
+  $("sCancel").onclick = () => $("dlgStock").close();
+  $("formStock").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await db.rpc("set_stock", { p_product: stockFor.id, p_outlet: outletId, p_qty: parseInt($("s_qty").value, 10), p_reason: $("s_reason").value });
+    if (error) return RP.toast(error.message, true);
+    const threshold=await db.from("stock").update({reorder_level:Number($("s_threshold").value)}).eq("product_id",stockFor.id).eq("outlet_id",outletId);
+    if(threshold.error)return RP.toast("Quantity saved, threshold failed: "+threshold.error.message,true);
+    $("dlgStock").close(); RP.toast("Stock updated"); load(true);
+  };
+
+  // ---- table actions
+  $("rows").onclick = e => {
+    const ed = e.target.closest("[data-edit]"), st = e.target.closest("[data-stock]");
+    if (ed) openProduct(rows.find(r => r.id === ed.dataset.edit));
+    if (st) {
+      stockFor = rows.find(r => r.id === st.dataset.stock);
+      const cur = (stockFor.stock || []).find(x => x.outlet_id === outletId)?.qty || 0;
+      const o = outlets.find(x => x.id === outletId);
+      $("sTitle").textContent = stockFor.name;
+      $("sInfo").textContent = `${o?.name || "Outlet"} · current stock ${cur}`;
+      $("s_qty").value = cur; $("s_threshold").value=(stockFor.stock||[]).find(x=>x.outlet_id===outletId)?.reorder_level||0; $("dlgStock").showModal();
+    }
+  };
+
+  // ---- categories dialog
+  function drawCats() {
+    $("catList").innerHTML = cats.map(c => `<div class="row between"><span>${esc(c.name)} ${c.active ? "" : '<span class="badge bad">Hidden</span>'}</span>
+      <span class="row"><button class="btn ghost" data-img="${c.id}" style="min-height:34px">${c.image_url ? "Change image" : "Add image"}</button><button class="btn ghost" data-sort="${c.id}">Order</button><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
+      <button class="btn ghost" data-tog="${c.id}" style="min-height:34px">${c.active ? "Hide" : "Show"}</button></span></div>`).join("") || '<p class="muted">No categories yet.</p>';
+  }
+  $("btnCats").onclick = () => { drawCats(); $("dlgCats").showModal(); };
+  $("cClose").onclick = () => $("dlgCats").close();
+  $("formCat").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await db.from("categories").insert({ name: $("c_name").value.trim(), sort: cats.length });
+    if (error) return RP.toast(error.message.includes("duplicate") ? "Category already exists" : error.message, true);
+    $("c_name").value = ""; await loadMeta(); drawCats();
+  };
+  $("catList").onclick = async e => {
+    const so=e.target.closest("[data-sort]");if(so){const c=cats.find(x=>x.id===so.dataset.sort),n=prompt("Category display order (lower first)",c.sort);if(n!==null&&Number.isInteger(Number(n))){const r=await db.from("categories").update({sort:Number(n)}).eq("id",c.id);if(r.error)RP.toast(r.error.message,true);}await loadMeta();drawCats();return;}const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]"), im = e.target.closest("[data-img]");
+    if (im) {
+      const c = cats.find(x => x.id === im.dataset.img), u = prompt("Category image link (https://, square image looks best). Leave empty to remove.", c.image_url || "");
+      if (u !== null) {
+        if (u.trim() && !/^https:\/\//i.test(u.trim())) return RP.toast("Image link must start with https://", true);
+        const { error } = await db.from("categories").update({ image_url: u.trim() || null }).eq("id", c.id); if (error) RP.toast(error.message, true);
+      }
+    }
+    if (r) {
+      const c = cats.find(x => x.id === r.dataset.ren), n = prompt("Rename category", c.name);
+      if (n && n.trim()) { const { error } = await db.from("categories").update({ name: n.trim() }).eq("id", c.id); if (error) RP.toast(error.message, true); }
+    }
+    if (g) { const c = cats.find(x => x.id === g.dataset.tog); await db.from("categories").update({ active: !c.active }).eq("id", c.id); }
+    await loadMeta(); drawCats(); load(true);
+  };
+
+  // ---------- CSV import ----------
+  const parseCSV = text => {
+    const rows = []; let row = [], f = "", q = false; text = text.replace(/^\uFEFF/, "");
+    for (let i = 0; i < text.length; i++) { const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === ",") { row.push(f); f = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); f = ""; if (row.some(x => x.trim() !== "")) rows.push(row); row = []; }
+      else f += c; }
+    row.push(f); if (row.some(x => x.trim() !== "")) rows.push(row); return rows;
+  };
+  const TPL = [["name", "category", "unit", "sku", "barcode", "hsn", "gst_rate", "mrp", "price", "cost", "stock", "image_url", "description", "show_online"],
+    ["Tata Salt", "Atta, Rice & Dal", "1 kg", "SALT1", "8901234567890", "2501", "0", "28", "25", "20", "100", "", "Iodised salt", "yes"],
+    ["Parle-G Biscuit", "Bakery & Biscuits", "250 g", "PARLE250", "", "1905", "18", "30", "28", "22", "60", "", "", "yes"]];
+  const csvLine = r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
+  let impRows = [], impPlan = null;
+  $("btnImport").onclick = () => { $("impFile").value = ""; $("impPrev").textContent = ""; $("impGo").disabled = true; impPlan = null; $("dlgImport").showModal(); };
+  $("impClose").onclick = () => $("dlgImport").close();
+  $("impTpl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + TPL.map(csvLine).join("\n")], { type: "text/csv" })); a.download = "realpos-products-template.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $("impFile").onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { $("impPrev").textContent = "File is too large (limit 3 MB). Split it into smaller files."; return; }
+    const all = parseCSV(await file.text()); if (all.length < 2) { $("impPrev").textContent = "No product rows found. Use the template for the right columns."; return; }
+    const head = all[0].map(h => h.trim().toLowerCase().replace(/[\s-]+/g, "_")), col = k => head.indexOf(k);
+    if (col("name") < 0 || col("price") < 0) { $("impPrev").textContent = "The file needs at least the columns name and price."; return; }
+    const get = (r, k) => (col(k) >= 0 ? String(r[col(k)] ?? "").trim() : "");
+    const { data: have } = await db.from("products").select("id,sku");
+    const bySku = new Map((have || []).filter(x => x.sku).map(x => [String(x.sku).toLowerCase(), x.id]));
+    const seen = new Set(), ok = [], bad = [];
+    all.slice(1).forEach((r, i) => {
+      const line = i + 2, name = get(r, "name"), price = Number(get(r, "price")), why = [];
+      if (!name) why.push("name is empty");
+      if (get(r, "price") === "" || !(price >= 0)) why.push("price is not a number");
+      const gst = get(r, "gst_rate") === "" ? 18 : Number(get(r, "gst_rate")); if (!(gst >= 0 && gst <= 40)) why.push("gst_rate must be 0 to 40");
+      const mrp = get(r, "mrp") === "" ? null : Number(get(r, "mrp")); if (mrp !== null && !(mrp >= 0)) why.push("mrp is not a number");
+      const cost = get(r, "cost") === "" ? null : Number(get(r, "cost")); if (cost !== null && !(cost >= 0)) why.push("cost is not a number");
+      const stk = get(r, "stock") === "" ? null : Number(get(r, "stock")); if (stk !== null && !(Number.isInteger(stk) && stk >= 0)) why.push("stock must be a whole number");
+      const sku = get(r, "sku"), key = sku.toLowerCase(); if (sku && seen.has(key)) why.push("sku repeated in this file"); if (sku) seen.add(key);
+      const img = get(r, "image_url"); if (img && !/^https:\/\//i.test(img)) why.push("image_url must start with https://");
+      if (why.length) return bad.push({ line, name, why: why.join(", ") });
+      ok.push({ line, name, category: get(r, "category"), sku: sku || null, existing: sku ? bySku.get(key) || null : null, stock: stk, cost,
+        rec: { name, sku: sku || null, barcode: get(r, "barcode") || null, hsn: get(r, "hsn") || null, gst_rate: gst, mrp, price, unit: get(r, "unit") || null, image_url: img || null,
+          description: get(r, "description") || null, show_online: !/^(no|n|false|0)$/i.test(get(r, "show_online") || "yes"), active: true } });
+    });
+    impRows = ok; impPlan = { ok, bad };
+    const upd = ok.filter(x => x.existing).length, newCats = [...new Set(ok.map(x => x.category).filter(c => c && !cats.some(k => k.name.toLowerCase() === c.toLowerCase())))];
+    $("impPrev").innerHTML = `<p><b>${ok.length - upd}</b> new products, <b>${upd}</b> to update${newCats.length ? `, <b>${newCats.length}</b> new categories (${esc(newCats.slice(0, 5).join(", "))}${newCats.length > 5 ? "…" : ""})` : ""}. <b style="color:${bad.length ? "var(--bad)" : "inherit"}">${bad.length}</b> rows skipped.</p>` +
+      (bad.length ? `<div style="max-height:140px;overflow:auto;font-size:.85rem">${bad.slice(0, 30).map(b => `Row ${b.line}${b.name ? " (" + esc(b.name) + ")" : ""}: ${esc(b.why)}`).join("<br>")}${bad.length > 30 ? "<br>…" : ""}</div>` : "");
+    $("impGo").disabled = !ok.length;
+  };
+  $("impGo").onclick = async () => {
+    if (!impPlan || !impPlan.ok.length) return; $("impGo").disabled = true; const ok = impPlan.ok; let done = 0, failed = [];
+    const step = t => ($("impPrev").innerHTML = `<p>${t}</p>`);
+    try {
+      // categories
+      step("Creating categories…");
+      const need = [...new Set(ok.map(x => x.category).filter(c => c && !cats.some(k => k.name.toLowerCase() === c.toLowerCase())))];
+      if (need.length) { const { error } = await db.from("categories").insert(need.map((name, i) => ({ name, sort: cats.length + i }))); if (error && !/duplicate/.test(error.message)) throw error; await loadMeta(); }
+      const cid = n => { const c = cats.find(k => k.name.toLowerCase() === String(n || "").toLowerCase()); return c ? c.id : null; };
+      // new products in chunks, existing ones one by one
+      const fresh = ok.filter(x => !x.existing), old = ok.filter(x => x.existing), idOf = new Map();
+      for (let i = 0; i < fresh.length; i += 100) {
+        step(`Adding products… ${Math.min(i + 100, fresh.length)} of ${fresh.length}`);
+        const chunk = fresh.slice(i, i + 100), { data, error } = await db.from("products").insert(chunk.map(x => Object.assign({}, x.rec, { category_id: cid(x.category) }))).select("id,sku,name");
+        if (error) { failed.push(`Rows ${chunk[0].line}-${chunk[chunk.length - 1].line}: ${error.message.includes("duplicate") ? "SKU or barcode already exists" : error.message}`); continue; }
+        (data || []).forEach(d => { const m = chunk.find(x => (x.sku && d.sku && x.sku.toLowerCase() === String(d.sku).toLowerCase()) || (!x.sku && x.name === d.name && !idOf.has(x))); if (m) { idOf.set(m, d.id); done++; } });
+      }
+      for (const x of old) {
+        const { error } = await db.from("products").update(Object.assign({}, x.rec, { category_id: cid(x.category) })).eq("id", x.existing);
+        if (error) failed.push(`Row ${x.line}: ${error.message}`); else { idOf.set(x, x.existing); done++; }
+      }
+      // costs and opening stock
+      const withCost = ok.filter(x => x.cost !== null && idOf.has(x));
+      for (let i = 0; i < withCost.length; i += 200) { step("Saving cost prices…"); await db.from("product_costs").upsert(withCost.slice(i, i + 200).map(x => ({ product_id: idOf.get(x), cost: x.cost }))); }
+      const withStock = ok.filter(x => x.stock !== null && idOf.has(x));
+      for (let i = 0; i < withStock.length; i += 5) {
+        step(`Setting stock… ${Math.min(i + 5, withStock.length)} of ${withStock.length}`);
+        await Promise.all(withStock.slice(i, i + 5).map(x => db.rpc("set_stock", { p_product: idOf.get(x), p_outlet: outletId, p_qty: x.stock, p_reason: "CSV import" })));
+      }
+    } catch (err) { failed.push(err.message || String(err)); }
+    $("impPrev").innerHTML = `<p><b>${done}</b> of ${ok.length} products imported.</p>` + (failed.length ? `<div style="color:var(--bad);font-size:.85rem">${failed.slice(0, 10).map(esc).join("<br>")}</div>` : "");
+    RP.toast(failed.length ? "Import finished with some errors" : "Import complete", !!failed.length); impPlan = null; load(true);
+  };
+
+  await loadMeta();
+  await load(true);
+});
+</script>
+</body>
+</html>
