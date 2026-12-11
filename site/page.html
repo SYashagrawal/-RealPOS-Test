@@ -20,7 +20,7 @@
 (async () => {
   const $ = id => document.getElementById(id), esc = RP.esc;
   await RP.settingsReady;
-  $("logo").textContent = RP.cfg.SHOP_NAME || "Shop";
+  RP.setShopLogo($("logo"));
   const slug = (new URLSearchParams(location.search).get("slug") || "").toLowerCase();
   if (!RP.db || !/^[a-z0-9-]+$/.test(slug)) { $("doc").innerHTML = "<p>Page not found.</p>"; return; }
   const { data } = await RP.db.from("pages").select("title,body,updated_at").eq("slug", slug).eq("active", true).maybeSingle();
