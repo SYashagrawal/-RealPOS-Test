@@ -7,7 +7,6 @@ RP.mountAdmin('layout','Store layout',async el=>{
         <div><label>Home category section</label><select id="categories"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
         <div><label>Hot deals section</label><select id="deals"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
         <div><label>Featured products section</label><select id="featured"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
-        <div><label>Trust / service highlights</label><select id="trust"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
         <div><label>Number of category rails</label><input type="number" min="0" max="30" id="rails"></div>
         <div><label>Product card density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
       </div>
@@ -36,7 +35,6 @@ RP.mountAdmin('layout','Store layout',async el=>{
   $('categories').value=String(s.store_show_categories!==false);
   $('deals').value=String(s.store_show_deals!==false);
   $('featured').value=String(s.store_show_featured!==false);
-  $('trust').value=String(s.store_show_trust!==false);
   $('rails').value=s.store_rail_limit??8;
   $('density').value=s.store_card_density||'comfortable';
   $('catTitle').value=s.home_categories_title||'Shop by category';
@@ -53,7 +51,6 @@ RP.mountAdmin('layout','Store layout',async el=>{
       store_show_categories:$('categories').value==='true',
       store_show_deals:$('deals').value==='true',
       store_show_featured:$('featured').value==='true',
-      store_show_trust:$('trust').value==='true',
       store_rail_limit:Math.max(0,Math.min(30,Number($('rails').value)||0)),
       store_card_density:$('density').value,
       home_categories_title:$('catTitle').value.trim()||'Shop by category',
