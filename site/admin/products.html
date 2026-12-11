@@ -73,7 +73,7 @@
 <dialog id="dlgImport" style="width:min(640px,96vw)">
   <div class="stack">
     <h2>Import products from CSV</h2>
-    <p class="muted" style="margin:0">One row per product. Required columns: <b>name</b> and <b>price</b>. Optional: category, unit, sku, barcode, hsn, gst_rate, mrp, cost, stock, image_url, description, show_online (yes/no). A row whose <b>sku</b> already exists updates that product. Stock is set for the outlet selected on this page.</p>
+    <p class="muted" style="margin:0">One row per product. Required columns: <b>name</b> and <b>price</b>. Optional: category, unit, sku, barcode, hsn, gst_rate, mrp, cost, stock, image_url, description, show_online (yes/no), return_days, exchange_days, replacement_days (optional; blank preserves existing policy). A row whose <b>sku</b> already exists updates that product. Stock is set for the outlet selected on this page.</p>
     <div class="row" style="flex-wrap:wrap"><button class="btn ghost" id="impTpl" type="button">Download template</button><input id="impFile" type="file" accept=".csv,text/csv" style="max-width:300px"></div>
     <div id="impPrev" class="muted"></div>
     <div class="row between"><button class="btn ghost" id="impClose" type="button">Close</button><button class="btn" id="impGo" type="button" disabled>Import</button></div>
@@ -262,9 +262,9 @@ RP.mountAdmin("products", "Products", async (el) => {
       else f += c; }
     row.push(f); if (row.some(x => x.trim() !== "")) rows.push(row); return rows;
   };
-  const TPL = [["name", "category", "unit", "sku", "barcode", "hsn", "gst_rate", "mrp", "price", "cost", "stock", "image_url", "description", "show_online"],
-    ["Tata Salt", "Atta, Rice & Dal", "1 kg", "SALT1", "8901234567890", "2501", "0", "28", "25", "20", "100", "", "Iodised salt", "yes"],
-    ["Parle-G Biscuit", "Bakery & Biscuits", "250 g", "PARLE250", "", "1905", "18", "30", "28", "22", "60", "", "", "yes"]];
+  const TPL = [["name", "category", "unit", "sku", "barcode", "hsn", "gst_rate", "mrp", "price", "cost", "stock", "image_url", "description", "show_online", "return_days", "exchange_days", "replacement_days"],
+    ["Tata Salt", "Atta, Rice & Dal", "1 kg", "SALT1", "8901234567890", "2501", "0", "28", "25", "20", "100", "", "Iodised salt", "yes", "0", "0", "0"],
+    ["Parle-G Biscuit", "Bakery & Biscuits", "250 g", "PARLE250", "", "1905", "18", "30", "28", "22", "60", "", "", "yes", "0", "0", "0"]];
   const csvLine = r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
   let impRows = [], impPlan = null;
   $("btnImport").onclick = () => { $("impFile").value = ""; $("impPrev").textContent = ""; $("impGo").disabled = true; impPlan = null; $("dlgImport").showModal(); };
@@ -290,9 +290,10 @@ RP.mountAdmin("products", "Products", async (el) => {
       const stk = get(r, "stock") === "" ? null : Number(get(r, "stock")); if (stk !== null && !(Number.isInteger(stk) && stk >= 0)) why.push("stock must be a whole number");
       const sku = get(r, "sku"), key = sku.toLowerCase(); if (sku && seen.has(key)) why.push("sku repeated in this file"); if (sku) seen.add(key);
       const img = get(r, "image_url"); if (img && !/^https:\/\//i.test(img)) why.push("image_url must start with https://");
+      const policy={};for(const k of ['return_days','exchange_days','replacement_days']){const raw=get(r,k);if(raw!==''){const n=Number(raw);if(!Number.isInteger(n)||n<0||n>365)why.push(k+' must be a whole number from 0 to 365');else policy[k]=n;}}
       if (why.length) return bad.push({ line, name, why: why.join(", ") });
       ok.push({ line, name, category: get(r, "category"), sku: sku || null, existing: sku ? bySku.get(key) || null : null, stock: stk, cost,
-        rec: { name, sku: sku || null, barcode: get(r, "barcode") || null, hsn: get(r, "hsn") || null, gst_rate: gst, mrp, price, unit: get(r, "unit") || null, image_url: img || null,
+        rec: { ...policy, name, sku: sku || null, barcode: get(r, "barcode") || null, hsn: get(r, "hsn") || null, gst_rate: gst, mrp, price, unit: get(r, "unit") || null, image_url: img || null,
           description: get(r, "description") || null, show_online: !/^(no|n|false|0)$/i.test(get(r, "show_online") || "yes"), active: true } });
     });
     impRows = ok; impPlan = { ok, bad };
@@ -314,7 +315,7 @@ RP.mountAdmin("products", "Products", async (el) => {
       const fresh = ok.filter(x => !x.existing), old = ok.filter(x => x.existing), idOf = new Map();
       for (let i = 0; i < fresh.length; i += 100) {
         step(`Adding products… ${Math.min(i + 100, fresh.length)} of ${fresh.length}`);
-        const chunk = fresh.slice(i, i + 100), { data, error } = await db.from("products").insert(chunk.map(x => Object.assign({}, x.rec, { category_id: cid(x.category) }))).select("id,sku,name");
+        const chunk = fresh.slice(i, i + 100), { data, error } = await db.from("products").insert(chunk.map(x => Object.assign({return_days:0,exchange_days:0,replacement_days:0}, x.rec, { category_id: cid(x.category) }))).select("id,sku,name");
         if (error) { failed.push(`Rows ${chunk[0].line}-${chunk[chunk.length - 1].line}: ${error.message.includes("duplicate") ? "SKU or barcode already exists" : error.message}`); continue; }
         (data || []).forEach(d => { const m = chunk.find(x => (x.sku && d.sku && x.sku.toLowerCase() === String(d.sku).toLowerCase()) || (!x.sku && x.name === d.name && !idOf.has(x))); if (m) { idOf.set(m, d.id); done++; } });
       }
