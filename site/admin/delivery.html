@@ -30,7 +30,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script><script src="../js/workflows.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("delivery", "Delivery", async el => {
@@ -43,7 +43,7 @@ RP.mountAdmin("delivery", "Delivery", async el => {
     <div class="tabs2"><button data-t="orders" class="on">Orders</button><button data-t="cash">Cash settlement</button></div>
     <div id="p_orders">
       <div class="row between" style="margin-bottom:12px;flex-wrap:wrap">
-        <select id="view" style="max-width:240px"><option value="active">Active orders</option><option value="done">Delivered / completed</option></select>
+        <select id="view" style="max-width:240px"><option value="active">All dispatch orders</option><option value="ready">Ready / unassigned</option><option value="assigned">Delivery assigned</option><option value="out_for_delivery">Out for delivery</option><option value="failed">Failed</option><option value="done">Delivered / completed</option></select>
         <button class="btn ghost" id="refresh" type="button">Refresh</button></div>
       <div id="list" class="dgrid"></div>
     </div>
@@ -56,32 +56,32 @@ RP.mountAdmin("delivery", "Delivery", async el => {
 
   async function loadOrders() {
     let q = db.from("orders").select("*, customers(name,phone), order_items(id,name,qty,delivered_qty)").in("fulfilment", ["delivery", "pickup"]);
-    q = view === "active" ? q.in("status", ["placed", "packed", "out_for_delivery", "failed"]).order("created_at", { ascending: true })
-                          : q.in("status", ["delivered", "completed"]).order("delivered_at", { ascending: false });
+    if(view==='done')q=q.in('status',['delivered','completed']).order('delivered_at',{ascending:false});else if(view==='ready')q=q.eq('status','packed').not('ready_at','is',null).is('assigned_to',null);else if(view==='assigned')q=q.eq('status','packed').not('assigned_to','is',null);else if(view==='out_for_delivery'||view==='failed')q=q.eq('status',view);else q=q.or('and(status.eq.packed,or(ready_at.not.is.null,assigned_to.not.is.null)),status.in.(out_for_delivery,failed)').order('created_at',{ascending:true});
     const { data, error } = await q.limit(60);
     if (error) return RP.toast(error.message, true);
     orders = data || []; drawOrders();
   }
   function drawOrders() {
     $("list").innerHTML = orders.map(o => {
-      const pay = Number(o.total) + Number(o.delivery_charge || 0), isDel = o.fulfilment === "delivery";
+      const pay = Number(o.total) + Number(o.delivery_charge || 0)-Number(o.wallet_used||0), isDel = o.fulfilment === "delivery";
       const phone = (o.delivery_phone || o.customers?.phone || "").replace(/\D/g, "");
       const active = ["placed", "packed", "out_for_delivery", "failed"].includes(o.status);
       let btns = "";
-      if (o.status === "placed") btns = `<button class="btn" data-act="packed" data-id="${o.id}" style="min-height:38px">Mark packed</button>`;
+      if (o.status === "placed" || (o.status==="packed"&&!o.ready_at)) btns = `<a class="btn ghost" href="orders.html">Complete order preparation first</a>`;
       else if (o.status === "packed") btns = isDel ? `<button class="btn" data-act="out_for_delivery" data-id="${o.id}" style="min-height:38px" ${o.assigned_to ? "" : "disabled title=\"Assign a delivery person first\""}>Out for delivery</button>`
                                                   : `<button class="btn" data-act="completed" data-id="${o.id}" data-pay="${pay}" style="min-height:38px">Handed over, cash received</button>`;
       else if (o.status === "out_for_delivery") btns = `<button class="btn" data-act="delivered" data-id="${o.id}" data-pay="${pay}" style="min-height:38px">Delivered</button><button class="btn ghost" data-fail="${o.id}" style="min-height:38px;color:var(--bad)">Failed</button>`;
       else if (o.status === "failed") btns = `<button class="btn" data-act="out_for_delivery" data-id="${o.id}" style="min-height:38px">Reattempt</button><span class="muted">${esc(o.fail_reason || "")}</span>`;
-      return `<div class="card dc"><div class="row between"><b>${esc(o.bill_no)}</b><span class="${BADGE[o.status] || "badge"}">${esc(LABEL[o.status] || o.status)}</span></div>
+      if (["razorpay","direct_upi"].includes(o.payment_mode)&&!o.paid) btns=`<a class="btn ghost" href="orders.html">Awaiting payment verification</a>`;
+      return `<div class="card dc"><div class="row between"><b>${esc(o.bill_no)}</b><span class="${BADGE[o.status] || "badge"}">${esc(RP.stageLabel(o))}</span></div>
         <div class="muted">${new Date(o.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${isDel ? "Home delivery" : "Store pickup"}</div>
         <div><b>${esc(o.delivery_name || o.customers?.name || "Customer")}</b> ${phone ? `· <a href="tel:${phone}">${esc(phone)}</a>` : ""}</div>
         ${isDel ? `<div>${esc(o.delivery_address || "")}${o.delivery_pincode ? " - " + esc(o.delivery_pincode) : ""}</div>` : ""}
         <div class="muted" style="font-size:.85rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty + (i.delivered_qty && i.delivered_qty<i.qty ? " ("+i.delivered_qty+" delivered)" : "")).join(", ")}</div>
-        ${o.note ? `<div class="muted">Note: ${esc(o.note)}</div>` : ""}
-        ${o.payment_mode === "razorpay" && !o.paid ? '<div><span class="badge warn">Awaiting online payment</span></div>' : ""}
+        ${o.slot_label?`<div>Slot: ${esc(o.slot_label)}</div>`:""}${o.note ? `<div class="muted">Note: ${esc(o.note)}</div>` : ""}
+        ${["razorpay","direct_upi"].includes(o.payment_mode) && !o.paid ? '<div><span class="badge warn">Awaiting online payment</span></div>' : ""}
         <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
-        ${isDel && active ? `<div><label>Delivery person</label><select data-assign="${o.id}"><option value="">— unassigned —</option>${staff.filter(s => s.active || s.id === o.assigned_to).map(s => `<option value="${s.id}" ${s.id === o.assigned_to ? "selected" : ""}>${esc(s.full_name || s.phone || "Staff")}</option>`).join("")}</select></div>`
+        ${isDel && ((o.status==="packed"&&o.ready_at)||o.status==="failed") && (!["razorpay","direct_upi"].includes(o.payment_mode)||o.paid) ? `<div><label>Delivery person</label><select data-assign="${o.id}"><option value="">— unassigned —</option>${staff.filter(s => s.active || s.id === o.assigned_to).map(s => `<option value="${s.id}" ${s.id === o.assigned_to ? "selected" : ""}>${esc(s.full_name || s.phone || "Staff")}</option>`).join("")}</select></div>`
           : isDel ? `<div class="muted">Delivered by ${esc(nameOf(o.assigned_to))}${o.cod_settled ? " · cash received" : o.payment_mode === "cod" ? " · cash pending" : ""}</div>` : ""}
         <div class="row" style="flex-wrap:wrap">${btns}${o.status==="out_for_delivery"?`<button class="btn ghost" data-partial="${o.id}">Partial delivery</button>`:""}${["packed","out_for_delivery","failed"].includes(o.status)&&o.fulfilment==="delivery"?`<button class="btn ghost" data-dcancel="${o.id}">Cancel delivery</button>`:""}</div></div>`;
     }).join("") || `<div class="card"><p class="muted">${view === "active" ? "No active delivery or pickup orders." : "Nothing here yet."}</p></div>`;
