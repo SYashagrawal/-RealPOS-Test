@@ -37,7 +37,7 @@
 RP.mountAdmin("staff", "Staff", async (el, me) => {
   const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id);
   let outlets = [], staff = [], editing = null;
-  const MODULES = [['orders','Orders','View, pack, edit unassigned delivery details and cancel eligible online orders'],['delivery','Delivery','Assign riders, update status, partial delivery and cancel eligible deliveries'],['customers','Customers','View, add and edit customer master records (all outlets)'],['inventory','Inventory','View stock and search by barcode for assigned outlet'],['support','Support','Review and resolve service requests (all outlets)']];
+  const MODULES = [['orders','Orders','View, pack, edit unassigned delivery details and cancel eligible online orders'],['delivery','Delivery','Assign riders, update status, partial delivery and cancel eligible deliveries'],['customers','Customers','View, add and edit customer master records (all outlets)'],['inventory','Inventory','View stock and search by barcode for assigned outlet'],['support','Support','Review and resolve service requests (all outlets)'],['wallet','Wallet','Credit or deduct customer store balances (all outlets)'],['returns','Returns','Approve and assign returns; final credit remains admin-only']];
   const drawChecks = values => { $('permChecks').innerHTML=MODULES.map(([k,n,d])=>`<label class="module-check"><input type="checkbox" name="modules" value="${k}" ${values.includes(k)?'checked':''}><span><b>${n}</b><small>${d}</small></span></label>`).join(''); };
   const selected = () => [...document.querySelectorAll('#permChecks input:checked')].map(x=>x.value);
   $('s_role').onchange=()=>{$('permBox').hidden=$('s_role').value!=='staff';};
