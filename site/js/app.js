@@ -16,10 +16,14 @@
   function applyBrand(c) {
     if (!hexOk(c)) return;
     const st = document.documentElement.style;
-    st.setProperty("--brand", c);
-    st.setProperty("--shop-accent",c);
-    st.setProperty("--brand-d", "color-mix(in srgb, " + c + " 82%, #000)");
-    st.setProperty("--brand-l", "color-mix(in srgb, " + c + " 13%, var(--surface))");
+    // Keep the exact logo colour for tints; derive a readable accent for white text.
+    const rgb = c.slice(1).match(/../g).map(x=>parseInt(x,16));
+    const luminance = v=>v.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}).reduce((n,x,i)=>n+x*[.2126,.7152,.0722][i],0);
+    let accessible=rgb.slice();
+    while((1.05/(luminance(accessible)+.05))<4.5) accessible=accessible.map(x=>Math.floor(x*.94));
+    const accent='#'+accessible.map(x=>x.toString(16).padStart(2,'0')).join('');
+    st.setProperty('--shop-logo-color',c);
+    st.setProperty('--shop-accent',accent);
   }
   try { applyBrand(localStorage.getItem("rp_brand")); } catch (e) {}   // instant, no colour flash
 
