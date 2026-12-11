@@ -127,7 +127,7 @@
     <div><label><input id="gstInvoice" type="checkbox" style="width:auto;min-height:0"> Use my saved GST details for invoice</label></div><div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
     <div class="co-h">Payment</div>
     <div><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:8px"></div></div>
-    <div id="slotBox"><label for="coSlot">Delivery slot</label><select id="coSlot"><option value="">Enter pincode first</option></select><button type="button" class="btn ghost" id="refreshSlots">Refresh available slots</button></div><div id="walletBox" class="hidden"><label class="row"><input type="checkbox" id="useWallet" style="width:auto;min-height:0"> Apply wallet balance (COD only)</label><p class="muted" id="walletBalance"></p></div><div class="sum" id="coSum"></div><p id="checkoutError" role="alert" style="color:var(--bad)"></p>
+    <div id="slotBox"><label for="coSlot">Delivery slot</label><select id="coSlot"><option value="">Enter pincode first</option></select><button type="button" class="btn ghost" id="refreshSlots">Refresh available slots</button><small class="muted" style="display:block">Slots shown in IST for your delivery pincode, up to seven days ahead.</small></div><div id="walletBox" class="hidden"><label class="row"><input type="checkbox" id="useWallet" style="width:auto;min-height:0"> Apply wallet balance (COD only)</label><p class="muted" id="walletBalance"></p></div><div class="sum" id="coSum"></div><p id="checkoutError" role="alert" style="color:var(--bad)"></p>
     <div class="row between"><button type="button" class="btn ghost" id="coBack">Back to cart</button><button class="btn" id="coGo" type="submit" style="min-width:150px">Place order</button></div>
   </form>
 </dialog>
@@ -533,16 +533,17 @@
 
   // ---------- checkout ----------
   const payOpts = () => [S.cod_enabled !== false && { v: "cod", t: "Cash on delivery" }, S.direct_upi_enabled === true && /^[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}$/.test(S.direct_upi_id||"") && { v: "direct_upi", t: "UPI — scan QR / pay in app" }, S.razorpay_enabled === true && { v: "razorpay", t: "Pay online (Razorpay)" }].filter(Boolean);
-  const payMode = () => (document.querySelector('input[name="pay"]:checked') || {}).value;
+  let selectedPayment='';
+  const payMode = () => {const v=$('payBox').querySelector('input[name="pay"]:checked')?.value||selectedPayment;return payOpts().some(o=>o.v===v)?v:'';};
   let walletBalance=0,slotSeq=0;const walletUse=()=>payMode()==='cod'&&$('useWallet').checked?Math.round(Math.min(walletBalance,totals(ful()).pay)*100)/100:0;
   async function refreshSlots(){const n=++slotSeq,sel=$('coSlot'),pin=$('co_pin').value.trim();$('slotBox').classList.toggle('hidden',ful()!=='delivery');sel.required=ful()==='delivery'&&S.delivery_slots_required===true;if(ful()!=='delivery'){sel.innerHTML='<option value=""></option>';return;}const old=sel.value,tmp=document.createElement('select');try{await RP.fillSlots(tmp,pin,'delivery',S.delivery_slots_required!==true);if(n!==slotSeq)return;sel.innerHTML=tmp.innerHTML;if([...sel.options].some(x=>x.value===old&&!x.disabled))sel.value=old;}catch(err){if(n===slotSeq)sel.innerHTML='<option value="">Could not load slots</option>';RP.toast(err.message,true);}}
   $('refreshSlots').onclick=refreshSlots;let slotTimer;$('co_pin').addEventListener('input',()=>{clearTimeout(slotTimer);$('coSlot').innerHTML='<option value="">Checking slots…</option>';slotTimer=setTimeout(refreshSlots,300);});$('useWallet').onchange=()=>drawCo();
   function drawPay() {
-    const opts = payOpts(), cur = payMode();
+    const opts = payOpts(), cur = payMode() || opts[0]?.v || ""; selectedPayment=cur;
     $("payBox").innerHTML = opts.map((o, i) => `<label><input type="radio" name="pay" value="${o.v}" ${(cur ? cur === o.v : i === 0) ? "checked" : ""}> ${o.t}</label>`).join("") || `<div class="muted">No payment method is available right now.</div>`;
     $("payBox").style.gridTemplateColumns = opts.length > 1 ? "1fr 1fr" : "1fr";
     const hint = () => ($("payHint").textContent = payMode() === "cod" ? (ful() === "delivery" ? "Pay in cash when you receive your order." : "Pay at the store when you collect your order.") : payMode() === "direct_upi" ? "Pay directly to the store after placing the order. The store verifies receipt manually." : payMode() === "razorpay" ? "You will pay securely on the next step. Your order is held for 45 minutes." : "");
-    document.querySelectorAll('input[name="pay"]').forEach(r => (r.onchange = ()=>drawCo())); hint();
+    $('payBox').querySelectorAll('input[name="pay"]').forEach(r => (r.onchange = ()=>{selectedPayment=r.value;$('checkoutError').textContent='';drawCo();})); hint();
   }
   function drawCo() {
     drawPay();
@@ -580,7 +581,7 @@
     e.preventDefault();
     const pins = Array.isArray(S.delivery_pincodes) ? S.delivery_pincodes : [];
     if (ful() === "delivery" && pins.length && !pins.includes($("co_pin").value.trim())) return RP.toast("Sorry, we do not deliver to this pincode yet", true);
-    const pm = payMode(); if (!pm) return RP.toast("Choose a payment method", true);
+    const pm = payMode(); if (!pm) { $("checkoutError").textContent="Choose a payment method"; return RP.toast("Choose a payment method", true); }
     if($("coGo").disabled)return;
     $("checkoutError").textContent='';
     $("coGo").disabled = true;
@@ -602,6 +603,7 @@
       $("checkoutError").textContent=message;
       RP.toast(message, true);
       if (/coupon|offer|redeemed|expired/i.test(message)) { coupon = null; saveCoupon(); drawCo(); }
+      if (/slot/i.test(message)) await refreshSlots();
       if (/stock|available|total changed/i.test(message)) { await refreshCart(); if(coupon)await applyCoupon(coupon.code,true); drawCo(); }
       return;
     }
