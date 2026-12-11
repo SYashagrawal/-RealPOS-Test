@@ -12,7 +12,7 @@
   }
   function billHTML(o, outlets) {
     const cfg = RP.cfg, esc = RP.esc;
-    const dc = Number(o.delivery_charge || 0), payable = Number(o.total) + dc;
+    const dc = Number(o.delivery_charge || 0), payable = Number(o.total) + dc;document.documentElement.style.setProperty("--receipt-width",Number(RP.settings.receipt_width)===58?"48mm":"72mm");
     const cu = o.invoice_gstin ? {name:o.invoice_name,gstin:o.invoice_gstin,state:o.invoice_state,kind:"RD",phone:o.delivery_phone} : o.customers, outlet = outlets.find(x => x.id === o.outlet_id);
     const intra = !cu || !cu.state || cu.state.trim().toLowerCase() === cfg.SHOP_STATE.toLowerCase();
     const ratio = Number(o.subtotal) ? Number(o.total) / Number(o.subtotal) : 1;
@@ -38,8 +38,8 @@
       ${Number(o.discount) ? `<tr><td>Discount</td><td class="r">-${Number(o.discount).toFixed(2)}</td></tr>` : ""}
       <tr><td>Taxable value</td><td class="r">${taxable.toFixed(2)}</td></tr>${gstRows}
       <tr><td><b>Total</b></td><td class="r"><b>${RP.inr(o.total)}</b></td></tr>${dc ? `<tr><td>Delivery charge</td><td class="r">${dc.toFixed(2)}</td></tr><tr><td><b>Payable</b></td><td class="r"><b>${RP.inr(payable)}</b></td></tr>` : ""}</table>
-      <p style="margin:8px 0 0"><b>${words(payable)}</b></p>
-      <p style="margin:4px 0 0">Payment: ${esc(o.payment_mode.toUpperCase())}${o.payment_mode === "credit" ? " · due in " + o.credit_days + " days" : ""}${o.payment_mode === "cod" ? (o.paid ? " · Cash received" : " · To be collected") : ""}${o.payment_mode === "razorpay" ? (o.paid ? " · Paid online" : " · Payment pending") : ""} · Prices include GST</p>
+      <p style="margin:8px 0 0"><b>${words(payable)}</b></p>${Number(o.wallet_used||0)>0?`<p>Wallet used: ${RP.inr(o.wallet_used)} · Cash due: ${RP.inr(Math.max(0,payable-Number(o.wallet_used)))}</p>`:""}${Number(o.wallet_edit_credit||0)>0?`<p>Wallet adjustment credited: ${RP.inr(o.wallet_edit_credit)}</p>`:""}
+      <p style="margin:4px 0 0">Payment: ${esc(o.payment_mode.toUpperCase())}${o.payment_mode === "credit" ? " · due in " + o.credit_days + " days" : ""}${o.payment_mode === "cod" ? (o.paid ? " · Cash received" : " · To be collected") : ""}${["razorpay","direct_upi"].includes(o.payment_mode) ? (o.paid ? " · Paid online" : " · Payment pending") : ""} · Prices include GST</p>
       <p class="c" style="margin-top:12px">Thank you for shopping with us!</p></div>`;
   }
 
