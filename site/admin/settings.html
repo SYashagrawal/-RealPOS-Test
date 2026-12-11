@@ -32,7 +32,7 @@ RP.mountAdmin("settings", "Settings", async el => {
       ["shop_name", "Shop name", "text"], ["shop_phone", "Phone", "text"],
       ["shop_address", "Address", "textarea", "full"],
       ["shop_gstin", "GSTIN", "gstin", "", "15 characters, or leave blank if not registered"],
-      ["shop_state", "State", "text", "", "Used to choose CGST/SGST (same state) or IGST (other states)"],
+      ["receipt_width", "Thermal paper width (80 or 58 mm)", "number"], ["shop_state", "State", "text", "", "Used to choose CGST/SGST (same state) or IGST (other states)"],
       ["support_email", "Support email", "text"] ] },
     { t: "Storefront look and texts", f: [
       ["logo_backdrop", "Logo backdrop (dark or light)", "text", "", "Use dark for white logos, light for dark logos."],
@@ -56,6 +56,9 @@ RP.mountAdmin("settings", "Settings", async el => {
       ["online_outlet", "Outlet that fulfils online orders", "outlet", "full", "Online orders reduce this outlet's stock"] ] },
     { t: "Payments", f: [
       ["cod_enabled", "Cash on delivery", "toggle"],
+      ["direct_upi_enabled", "Direct UPI (manual verification)", "toggle", "", "Enable only after checking your merchant UPI ID."],
+      ["direct_upi_id", "Merchant UPI ID", "text", "", "Public payment address, not a password or PIN."],
+      ["direct_upi_name", "UPI payee display name", "text"],
       ["razorpay_enabled", "Online payment (Razorpay)", "toggle", "", "Turn on only after the payment functions are set up (see README)"] ] }
   ];
   const outlets = (await db.from("outlets").select("id,name").eq("active", true).order("created_at")).data || [];
@@ -90,6 +93,7 @@ RP.mountAdmin("settings", "Settings", async el => {
       if (type === "outlet") { if (!raw) { drop.push(k); return; } }
       rows.push({ key: k, value: v, updated_at: new Date().toISOString() });
     }));
+    if($("s_direct_upi_enabled").checked && !/^[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}$/.test($("s_direct_upi_id").value.trim())) errs.push("Enter a valid merchant UPI ID");
     if (errs.length) return RP.toast(errs[0], true);
     $("save").disabled = true;
     let { error } = await db.from("settings").upsert(rows, { onConflict: "key" });
