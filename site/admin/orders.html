@@ -37,10 +37,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script><script src="../js/workflows.js"></script>
 <script src="../js/bill.js"></script>
 <script src="../js/shell.js"></script>
-<script src="../js/launch.js"></script>
+<script src="../js/launch.js"></script><script src="../js/order-editor.js"></script>
 <script>
 RP.mountAdmin("orders", "Orders", async el => {
   const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id), PAGE = 30;
@@ -53,12 +53,12 @@ RP.mountAdmin("orders", "Orders", async el => {
       <div><label>From</label><input id="from" type="date" value="${dayStr(new Date())}"></div>
       <div><label>To</label><input id="to" type="date" value="${dayStr(new Date())}"></div>
       <div><label>Source</label><select id="src"><option value="">All</option><option value="online">Online</option><option value="pos">POS</option><option value="salesman">Salesman</option></select></div>
-      <div><label>Status</label><select id="st"><option value="">All</option><option value="placed">Placed</option><option value="packed">Packed</option><option value="out_for_delivery">Out for delivery</option><option value="delivered">Delivered</option><option value="failed">Failed delivery</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
-      <div><label>Bill no.</label><input id="bq" type="search" placeholder="RP26…"></div>
+      <div><label>Status</label><select id="st"><option value="">All</option><option value="placed">Placed</option><option value="confirmed">Confirmed</option><option value="packed">Packed</option><option value="ready">Ready for delivery</option><option value="assigned">Delivery assigned</option><option value="out_for_delivery">Out for delivery</option><option value="delivered">Delivered</option><option value="failed">Failed delivery</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+      <div><label>Payment filter</label><select id="paymentFilter"><option value="">All methods</option><option value="direct_upi">Direct UPI</option><option value="upi_pending">UPI awaiting verification</option><option value="razorpay">Razorpay</option><option value="cod">COD</option><option value="refund">Refund / bank review</option></select></div><div><label>Bill no.</label><input id="bq" type="search" placeholder="RP26…"></div>
     </div>
-    <div class="grid cols-2" style="margin-bottom:12px">
+    <div class="row wrap" style="margin-bottom:12px"><button class="btn ghost" id="pendingUPI" type="button">Pending UPI · all dates</button><button class="btn ghost" id="reloadOrders" type="button">Refresh orders</button></div><div class="grid cols-2" style="margin-bottom:12px">
       <div class="card"><div class="muted">Orders (excl. cancelled)</div><b id="sCount" style="font-size:1.4rem">0</b></div>
-      <div class="card"><div class="muted">Net sales</div><b id="sSum" style="font-size:1.4rem">₹0.00</b></div>
+      <div class="card"><div class="muted">Booked order value (excl. delivery; not cash received)</div><b id="sSum" style="font-size:1.4rem">₹0.00</b></div>
     </div>
     <div class="table-wrap"><table>
       <thead><tr><th>Bill</th><th>Time</th><th>Source</th><th>Customer</th><th class="right">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead>
@@ -70,24 +70,29 @@ RP.mountAdmin("orders", "Orders", async el => {
   outlets = (await db.from("outlets").select("*")).data || [];
   try { await db.rpc("admin_release_unpaid"); } catch (e) {}
 
+  const filterPayment=q=>{const v=$("paymentFilter").value;if(v==="upi_pending")return q.eq("payment_mode","direct_upi").eq("paid",false).eq("status","placed");if(v==="refund")return q.eq("refund_required",true);return v?q.eq("payment_mode",v):q;};
+  let allPendingDates=false;
+  const stageFilter=q=>{const s=$("st").value;if(s==="placed")return q.eq("status","placed").is("confirmed_at",null);if(s==="confirmed")return q.eq("status","placed").not("confirmed_at","is",null);if(s==="packed")return q.eq("status","packed").is("ready_at",null).is("assigned_to",null);if(s==="ready")return q.eq("status","packed").not("ready_at","is",null).is("assigned_to",null);if(s==="assigned")return q.eq("status","packed").not("assigned_to","is",null);return s?q.eq("status",s):q;};
   async function load(reset) {
     if (reset) rows = [];
     const f = new Date($("from").value + "T00:00:00"), t = new Date($("to").value + "T00:00:00");
     t.setDate(t.getDate() + 1);
-    let q = db.from("orders").select("*, customers(name,phone)", { count: "exact" })
-      .gte("created_at", f.toISOString()).lt("created_at", t.toISOString())
-      .order("created_at", { ascending: false }).range(rows.length, rows.length + PAGE - 1);
+    let q = db.from("orders").select("*, customers(name,phone)", { count: "exact" });
+    if(!allPendingDates)q=q.gte("created_at", f.toISOString()).lt("created_at", t.toISOString());
+    q=filterPayment(q).order("created_at", { ascending: false }).range(rows.length, rows.length + PAGE - 1);
     if ($("src").value) q = q.eq("source", $("src").value);
-    if ($("st").value) q = q.eq("status", $("st").value);
+    q=stageFilter(q);
     const b = $("bq").value.replace(/[,()%*]/g, "").trim();
     if (b) q = q.ilike("bill_no", `%${b}%`);
     const { data, count, error } = await q;
     if (error) return RP.toast(error.message, true);
     rows = rows.concat(data || []); total = count || 0; draw();
     // Day summary (uses a light query so it covers all pages, not only loaded rows)
-    let sq = db.from("orders").select("total").neq("status", "cancelled").gte("created_at", f.toISOString()).lt("created_at", t.toISOString());
+    let sq = db.from("orders").select("total").neq("status", "cancelled");
+    if(!allPendingDates)sq=sq.gte("created_at", f.toISOString()).lt("created_at", t.toISOString());
+    sq=filterPayment(sq);
     if ($("src").value) sq = sq.eq("source", $("src").value);
-    if ($("st").value) sq = sq.eq("status", $("st").value);
+    sq=stageFilter(sq);
     if (b) sq = sq.ilike("bill_no", `%${b}%`);
     const s = await sq.limit(5000);
     const list = s.data || [];
@@ -95,27 +100,30 @@ RP.mountAdmin("orders", "Orders", async el => {
   }
   function draw() {
     $("rows").innerHTML = rows.map(o => `<tr>
-      <td><b>${esc(o.bill_no)}</b></td>
+      <td><b>${esc(o.bill_no)}</b>${o.slot_label?`<div class="muted">${esc(o.slot_label)}</div>`:""}</td>
       <td>${new Date(o.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
       <td><span class="badge">${SRC[o.source] || o.source}</span></td>
       <td>${esc(o.customers ? o.customers.name : "Walk-in")}</td>
-      <td class="right">${RP.inr(o.total)}</td>
+      <td class="right">${RP.inr(Number(o.total)+Number(o.delivery_charge||0))}</td>
       <td>${esc(o.payment_mode.toUpperCase())}${o.payment_mode === "credit" ? " · " + o.credit_days + "d" : ""}</td>
-      <td>${o.status === "cancelled" ? `<span class="badge bad" title="${esc(o.cancel_reason || "")}">Cancelled</span>` : `<span class="badge ok">${esc(o.status)}</span>`}
-        ${o.status === "cancelled" && o.paid && o.payment_mode === "razorpay" ? ' <span class="badge warn" title="Customer paid online but the order is cancelled">Refund due</span>' : ""}
-        ${o.payment_mode === "razorpay" && !o.paid && o.status !== "cancelled" ? ' <span class="badge warn">Awaiting payment</span>' : ""}</td>
-      <td class="right"><button class="btn ghost" data-view="${o.id}" style="min-height:34px">View</button>
-        ${["placed","packed"].includes(o.status)&&!o.assigned_to?`<button class="btn ghost" data-edit-order="${o.id}">Edit delivery</button>`:""}${o.status !== "cancelled" ? `<button class="btn ghost" data-cancel="${o.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
+      <td>${o.status === "cancelled" ? `<span class="badge bad" title="${esc(o.cancel_reason || "")}">Cancelled</span>` : `<span class="badge ok">${esc(RP.stageLabel(o))}</span>`}
+        ${o.status === "cancelled" && (o.refund_required || (o.paid && o.payment_mode === "razorpay")) ? ' <span class="badge warn" title="Customer paid online but the order is cancelled">Bank / refund review</span>' : ""}
+        ${o.payment_mode === "direct_upi" && !o.paid && o.status !== "cancelled" ? `<span class="badge warn">${o.upi_claimed_at?"Review UPI claim":"Awaiting UPI"}</span>` : ""}${o.payment_mode === "direct_upi" && o.paid ? `<span class="badge ok">UPI verified</span>` : ""}${o.payment_mode === "razorpay" && !o.paid && o.status !== "cancelled" ? ' <span class="badge warn">Awaiting payment</span>' : ""}</td>
+      <td class="right">${o.source==="online"&&RP.nextStage(o)?`<button class="btn" data-stage="${RP.nextStage(o)[0]}" data-order-id="${o.id}">${RP.nextStage(o)[1]}</button>`:""}<button class="btn ghost" data-activity="${o.id}">Activity</button><button class="btn ghost" data-view="${o.id}" style="min-height:34px">View</button>
+        ${o.source==="online"&&["placed","packed"].includes(o.status)&&!o.assigned_to&&!o.assigned_at?`<button class="btn ghost" data-edit-order="${o.id}">Edit order</button>`:""}${o.payment_mode==="direct_upi"&&!o.paid&&o.status==="placed"?`<button class="btn" data-review="${o.id}">Verify UPI</button>`:""}${o.status !== "cancelled" ? `<button class="btn ghost" data-cancel="${o.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
       || `<tr><td colspan="8" class="muted">No orders for this filter.</td></tr>`;
     $("count").textContent = `${rows.length} of ${total}`;
     $("more").classList.toggle("hidden", rows.length >= total);
   }
-  ["from", "to", "src", "st"].forEach(id => ($(id).onchange = () => load(true)));
+  ["from", "to", "src", "st", "paymentFilter"].forEach(id => ($(id).onchange = () => {allPendingDates=false;load(true);}));
+  $("pendingUPI").onclick=()=>{allPendingDates=true;$("paymentFilter").value="upi_pending";$("src").value="";$("st").value="";$("bq").value="";load(true);};
+  $("reloadOrders").onclick=()=>load(true);
   let t; $("bq").oninput = () => { clearTimeout(t); t = setTimeout(() => load(true), 300); };
   $("more").onclick = () => load(false);
 
   $("rows").onclick = async e => {
-    const edit=e.target.closest('[data-edit-order]');if(edit)return RP.action(edit,async()=>{const o=rows.find(x=>x.id===edit.dataset.editOrder);const rec={p_order:o.id};for(const [field,key] of [['Name','delivery_name'],['Phone','delivery_phone'],['Address','delivery_address'],['Pincode','delivery_pincode'],['Note','note']]){const v=prompt(field,o[key]||'');if(v===null)return;rec['p_'+({delivery_name:'name',delivery_phone:'phone',delivery_address:'address',delivery_pincode:'pin',note:'note'}[key])]=v;}RP.check(await db.rpc('admin_edit_delivery',rec));await load(true);});const v = e.target.closest("[data-view]"), c = e.target.closest("[data-cancel]");
+    const stage=e.target.closest("[data-stage]"),act=e.target.closest("[data-activity]");if(stage)return RP.action(stage,async()=>{RP.check(await db.rpc("rp73_stage",{p_order:stage.dataset.orderId,p_stage:stage.dataset.stage}));await load(true);});if(act)return RP.action(act,()=>RP.showActivity(act.dataset.activity));const review=e.target.closest('[data-review]');if(review)return RP.action(review,()=>RP.openUPIReview(review.dataset.review,()=>load(true)));
+    const edit=e.target.closest('[data-edit-order]');if(edit)return RP.action(edit,()=>RP.openOrderEditor(edit.dataset.editOrder,()=>load(true)));const v = e.target.closest("[data-view]"), c = e.target.closest("[data-cancel]");
     if (v) {
       const { data, error } = await db.from("orders").select("*, order_items(*), customers(*)").eq("id", v.dataset.view).single();
       if (error) return RP.toast(error.message, true);
@@ -130,7 +138,7 @@ RP.mountAdmin("orders", "Orders", async el => {
   };
   $("vClose").onclick = () => $("dlgView").close();
   $("vPrint").onclick = () => {$("printRoot").innerHTML=$("viewBill").innerHTML;window.print();};
-  $("vPick").onclick=()=>{if(!currentBill)return;const o=currentBill;$("printRoot").innerHTML=`<div class="bill"><h2>Picking list · ${esc(o.bill_no)}</h2><p>Internal warehouse use · Check actual stock and product condition</p><table><thead><tr><th>Product</th><th>Ordered</th><th>Remaining</th><th>Picked</th></tr></thead><tbody>${(o.order_items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.qty)}</td><td>${Math.max(0,Number(i.qty)-Number(i.delivered_qty||0))}</td><td>□</td></tr>`).join('')}</tbody></table><p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></div>`;window.print();};
+  $("vPick").onclick=()=>{if(!currentBill)return;const o=currentBill;$("printRoot").innerHTML=`<div class="bill"><h2>Packing slip · ${esc(o.bill_no)}</h2><p>Internal packing slip · ${esc(o.delivery_name||"")}</p><p>${esc(o.delivery_address||"")} ${esc(o.delivery_pincode||"")}</p>${o.slot_label?`<p>${esc(o.slot_label)}</p>`:""}<table><thead><tr><th>Product</th><th>Ordered</th><th>Remaining</th><th>Picked</th></tr></thead><tbody>${(o.order_items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.qty)}</td><td>${Math.max(0,Number(i.qty)-Number(i.delivered_qty||0))}</td><td>□</td></tr>`).join('')}</tbody></table><p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></div>`;window.print();};
   $("cNo").onclick = () => $("dlgCancel").close();
   $("formCancel").onsubmit = async e => {
     e.preventDefault();
