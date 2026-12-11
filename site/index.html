@@ -43,7 +43,6 @@
       <div class="cgrid" id="cgrid"></div>
     </section>
     <div id="rails"></div>
-    <div class="sec" id="homeTrust"><div class="trust" id="trust"></div></div>
   </section>
 
   <!-- All categories -->
@@ -78,9 +77,10 @@
 <footer class="sfoot">
   <div class="container">
     <div class="cols">
-      <div><div class="logo" id="footLogo">Real<b>POS</b></div><p id="foot"></p></div>
-      <div><h4>Help and policies</h4><div id="footLinks"></div></div>
-      <div><h4>Your account</h4><a href="my-orders.html">My orders</a><a href="login.html">Sign in or create account</a></div>
+      <div class="footer-brand"><a class="logo" id="footLogo" href="index.html">RealPOS</a><p id="foot"></p><div id="footDetails" class="footer-details"></div></div>
+      <div><h4>Shop</h4><a href="index.html">Home</a><a href="#cats">Shop by category</a><a href="#again">Order again</a><a href="#wishlist">Wishlist</a></div>
+      <div><h4>Help &amp; policies</h4><div id="footLinks"></div><a id="footSupport" href="account.html">Contact support</a></div>
+      <div><h4>Your account</h4><a href="my-orders.html">My orders</a><a href="account.html">Manage account</a><a id="footSignIn" href="login.html">Sign in or create account</a></div>
     </div>
     <div class="legal" id="legal"></div>
   </div>
@@ -127,7 +127,7 @@
     <div><label><input id="gstInvoice" type="checkbox" style="width:auto;min-height:0"> Use my saved GST details for invoice</label></div><div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
     <div class="co-h">Payment</div>
     <div><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:8px"></div></div>
-    <div id="slotBox"><label for="coSlot">Delivery slot</label><select id="coSlot"><option value="">Enter pincode first</option></select><button type="button" class="btn ghost" id="refreshSlots">Refresh available slots</button><small class="muted" style="display:block">Slots shown in IST for your delivery pincode, up to seven days ahead.</small></div><div id="walletBox" class="hidden"><label class="row"><input type="checkbox" id="useWallet" style="width:auto;min-height:0"> Apply wallet balance (COD only)</label><p class="muted" id="walletBalance"></p></div><div class="sum" id="coSum"></div><p id="checkoutError" role="alert" style="color:var(--bad)"></p>
+    <div id="slotBox"><div class="slot-date-grid"><div><label for="coSlotDate">Delivery date</label><select id="coSlotDate" aria-label="Delivery date"><option value="">Enter pincode first</option></select></div><div><label for="coSlot">Delivery time</label><select id="coSlot"><option value="">Enter pincode first</option></select></div></div><button type="button" class="btn ghost" id="refreshSlots">Refresh available slots</button><small class="muted" style="display:block">Choose a date, then a time. Times in IST; next seven days.</small></div><div id="walletBox" class="hidden"><label class="row"><input type="checkbox" id="useWallet" style="width:auto;min-height:0"> Apply wallet balance</label><p class="muted" id="walletBalance"></p></div><div class="sum" id="coSum"></div><p id="checkoutError" role="alert" style="color:var(--bad)"></p>
     <div class="row between"><button type="button" class="btn ghost" id="coBack">Back to cart</button><button class="btn" id="coGo" type="submit" style="min-width:150px">Place order</button></div>
   </form>
 </dialog>
@@ -173,11 +173,11 @@
     hero_title: "", hero_subtitle: "", footer_text: "", whatsapp: "", logo_url: "", cod_enabled: true, razorpay_enabled: false, banner_interval: 5, delivery_eta: "",
     search_placeholder:"Search for products", empty_state_text:"No products found", home_categories_title:"Shop by category", home_categories_link_text:"See all",
     home_deals_title:"Hot deals", home_deals_subtitle:"Best prices right now", home_featured_title:"Featured this week", home_featured_subtitle:"Handpicked products to push right now",
-    store_show_featured:true, store_show_trust:true }, RP.settings);
+    store_show_featured:true }, RP.settings);
   document.body.classList.toggle("compact-store",S.store_card_density==="compact");
-  document.body.dataset.tone=['white','blue','cream'].includes(S.store_header_tone)?S.store_header_tone:'cream';
+  document.body.dataset.tone=['white','blue','cream','brand'].includes(S.store_header_tone)?S.store_header_tone:'brand';
   document.body.classList.toggle('quiet-motion',S.store_motion===false);
-  const sectionIds={hero:'homeHero',offers:'offersSec',categories:'catSec',rails:'rails',trust:'homeTrust'};
+  const sectionIds={hero:'homeHero',offers:'offersSec',categories:'catSec',rails:'rails'};
   if(Array.isArray(S.home_section_order)){for(const k of [...new Set([...S.home_section_order,...Object.keys(sectionIds)])])if(sectionIds[k])$('vHome').appendChild($(sectionIds[k]));}
   if(S.store_show_hero===false)$('homeHero').classList.add('hidden');
   const recentKey='rp_recent_device';
@@ -193,16 +193,16 @@
   $("heroT").textContent = S.hero_title || ("Shop online from " + S.shop_name);
   $("heroS").textContent = S.hero_subtitle || (FREE > 0 ? `Free delivery on orders above ${money(FREE)}.` : "Order online and get it delivered or pick it up in store.");
   $("q").placeholder = S.search_placeholder || "Search for products";
-  $("footLogo").textContent = S.shop_name;
-  $("foot").textContent = S.footer_text || "";
+  RP.setShopLogo($("footLogo"));
+  $("foot").textContent = S.footer_text || S.shop_name;
+  const footDetails=$("footDetails"), addDetail=(label,value,href)=>{if(!value)return;const el=document.createElement(href?'a':'div');if(href)el.href=href;el.textContent=label+value;footDetails.append(el);};
+  addDetail('',RP.cfg.SHOP_ADDRESS||'');
+  const footPhone=String(RP.cfg.SHOP_PHONE||'').trim();addDetail('Phone: ',footPhone,footPhone.replace(/[^+\d]/g,'')?'tel:'+footPhone.replace(/[^+\d]/g,''):null);
+  const footEmail=String(S.support_email||'').trim();if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(footEmail))addDetail('Email: ',footEmail,'mailto:'+footEmail);
+  addDetail('GSTIN: ',RP.cfg.SHOP_GSTIN||'');
   $("legal").textContent = "© " + new Date().getFullYear() + " " + S.shop_name + ". All rights reserved.";
-  const T = [[ic("truck"), FREE > 0 ? "Free delivery" : "Home delivery", FREE > 0 ? "On orders above " + money(FREE) : "To your doorstep"], [ic("store"), "Store pickup", "Collect from the shop"]];
-  if (S.cod_enabled !== false) T.push([ic("cash"), "Cash on delivery", "Pay when you receive"]);
-  if (S.razorpay_enabled === true) T.push([ic("shield"), "Secure online payment", "UPI and cards"]);
-  $("trust").innerHTML = T.slice(0, 4).map(t => `<div>${t[0]}<div><b>${esc(t[1])}</b><span>${esc(t[2])}</span></div></div>`).join("");
-  if (S.store_show_trust === false) $("trust").parentElement.classList.add("hidden");
   const wa = String(S.whatsapp || "").replace(/\D/g, "");
-  if (wa.length >= 10) { $("wa").href = "https://wa.me/" + wa; $("wa").classList.remove("hidden"); }
+  if (wa.length >= 10) { $("wa").href = "https://wa.me/" + wa; $("wa").classList.remove("hidden"); $("footSupport").href="https://wa.me/"+wa;$("footSupport").textContent="WhatsApp support";$("footSupport").target="_blank";$("footSupport").rel="noopener"; }
 
   // ---------- banners (top and above the footer) + policy pages ----------
   const slideHTML = (b, i) => {
@@ -227,6 +227,7 @@
   // ---------- account ----------
   const prof = await RP.profile();
   if (prof) {
+    $("footSignIn").classList.add("hidden");
     const home = prof.role === "customer" ? "account.html" : RP.home(prof.role);
     $("acctT").textContent = prof.role === "customer" ? "Account" : "Workspace"; $("acct").href = home;
     $("nAcct").href = home; $("nAcctT").textContent = prof.role === "customer" ? "Account" : "Workspace";
@@ -535,9 +536,9 @@
   const payOpts = () => [S.cod_enabled !== false && { v: "cod", t: "Cash on delivery" }, S.direct_upi_enabled === true && /^[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}$/.test(S.direct_upi_id||"") && { v: "direct_upi", t: "UPI — scan QR / pay in app" }, S.razorpay_enabled === true && { v: "razorpay", t: "Pay online (Razorpay)" }].filter(Boolean);
   let selectedPayment='';
   const payMode = () => {const v=$('payBox').querySelector('input[name="pay"]:checked')?.value||selectedPayment;return payOpts().some(o=>o.v===v)?v:'';};
-  let walletBalance=0,slotSeq=0;const walletUse=()=>payMode()==='cod'&&$('useWallet').checked?Math.round(Math.min(walletBalance,totals(ful()).pay)*100)/100:0;
-  async function refreshSlots(){const n=++slotSeq,sel=$('coSlot'),pin=$('co_pin').value.trim();$('slotBox').classList.toggle('hidden',ful()!=='delivery');sel.required=ful()==='delivery'&&S.delivery_slots_required===true;if(ful()!=='delivery'){sel.innerHTML='<option value=""></option>';return;}const old=sel.value,tmp=document.createElement('select');try{await RP.fillSlots(tmp,pin,'delivery',S.delivery_slots_required!==true);if(n!==slotSeq)return;sel.innerHTML=tmp.innerHTML;if([...sel.options].some(x=>x.value===old&&!x.disabled))sel.value=old;}catch(err){if(n===slotSeq)sel.innerHTML='<option value="">Could not load slots</option>';RP.toast(err.message,true);}}
-  $('refreshSlots').onclick=refreshSlots;let slotTimer;$('co_pin').addEventListener('input',()=>{clearTimeout(slotTimer);$('coSlot').innerHTML='<option value="">Checking slots…</option>';slotTimer=setTimeout(refreshSlots,300);});$('useWallet').onchange=()=>drawCo();
+  let walletBalance=0,slotSeq=0;const walletUse=()=>['cod','direct_upi'].includes(payMode())&&$('useWallet').checked?Math.round(Math.min(walletBalance,totals(ful()).pay)*100)/100:0;
+  async function refreshSlots(){const n=++slotSeq,sel=$('coSlot'),date=$('coSlotDate'),pin=$('co_pin').value.trim(),old=sel.value,oldDate=date.value,optional=S.delivery_slots_required!==true;$('slotBox').classList.toggle('hidden',ful()!=='delivery');sel.required=ful()==='delivery'&&!optional;sel.disabled=false;date.disabled=false;date.onchange=null;if(ful()!=='delivery'){sel.innerHTML='<option value=""></option>';date.innerHTML='<option value=""></option>';return;}sel.innerHTML='<option value="">Loading times…</option>';date.innerHTML='<option value="">Loading dates…</option>';if(!/^\d{6}$/.test(pin)){sel.innerHTML=date.innerHTML='<option value="">Enter pincode first</option>';return;}try{const slots=RP.check(await db.rpc('rp73_slots',{p_pin:pin,p_kind:'delivery'}));if(n!==slotSeq)return;RP.bindSlotDates(date,sel,slots,optional,oldDate,old);}catch(err){if(n===slotSeq){sel.innerHTML=date.innerHTML='<option value="">Could not load slots</option>';RP.toast(err.message,true);}}}
+  $('refreshSlots').onclick=refreshSlots;let slotTimer;$('co_pin').addEventListener('input',()=>{clearTimeout(slotTimer);++slotSeq;$('coSlotDate').onchange=null;$('coSlotDate').innerHTML=$('coSlot').innerHTML='<option value="">Checking slots…</option>';slotTimer=setTimeout(refreshSlots,300);});$('useWallet').onchange=()=>drawCo();
   function drawPay() {
     const opts = payOpts(), cur = payMode() || opts[0]?.v || ""; selectedPayment=cur;
     $("payBox").innerHTML = opts.map((o, i) => `<label><input type="radio" name="pay" value="${o.v}" ${(cur ? cur === o.v : i === 0) ? "checked" : ""}> ${o.t}</label>`).join("") || `<div class="muted">No payment method is available right now.</div>`;
@@ -547,13 +548,14 @@
   }
   function drawCo() {
     drawPay();
-    $("walletBox").classList.toggle("hidden",payMode()!=="cod"||walletBalance<=0);$("walletBalance").textContent="Available: "+inr(walletBalance);
+    $("walletBox").classList.toggle("hidden",!["cod","direct_upi"].includes(payMode())||walletBalance<=0);$("walletBalance").textContent="Available: "+inr(walletBalance);
     const t = totals(ful());
     $("addrBox").classList.toggle("hidden", ful() !== "delivery");
     $("co_addr").required = ful() === "delivery"; $("co_pin").required=ful()==="delivery"; $("co_pin").disabled=ful()!=="delivery";
     $("coSum").innerHTML = `<div><span>Items total</span><span>${inr(t.sub)}</span></div>
       ${t.disc ? `<div class="disc"><span>Coupon (${esc(coupon.code)})</span><span>−${inr(t.disc)}</span></div>` : ""}
-      <div><span>Delivery</span><span>${t.fee ? inr(t.fee) : "Free"}</span></div><div><span>Wallet credit</span><span>−${inr(walletUse())}</span></div><div class="g"><span>To pay</span><span>${inr(t.pay-walletUse())}</span></div>`;
+      <div><span>Delivery</span><span>${t.fee ? inr(t.fee) : "Free"}</span></div>${walletUse()>0?`<div><span>Wallet credit</span><span>−${inr(walletUse())}</span></div>`:""}<div class="g"><span>To pay${payMode()==="direct_upi"&&walletUse()>0?" via UPI":""}</span><span>${inr(t.pay-walletUse())}</span></div>`;
+    if(walletUse()>0&&walletUse()===Math.round(t.pay*100)/100)$("payHint").textContent="Your wallet covers the full order. No additional payment is needed.";
   }
   document.querySelectorAll('input[name="ful"]').forEach(r => (r.onchange = async () => {
     if (coupon) { const code = coupon.code, ok = await applyCoupon(code, true); if (!ok) RP.toast("Coupon " + code + " cannot be used with this option", true); }
@@ -585,17 +587,18 @@
     if($("coGo").disabled)return;
     $("checkoutError").textContent='';
     $("coGo").disabled = true;
+    const expectedTotal=Math.round(totals(ful()).pay*100)/100;
     const payload={
       p_items: cartItems(), p_name: $("co_name").value.trim(), p_phone: $("co_phone").value.trim(), p_address: $("co_addr").value.trim(),
       p_pincode: $("co_pin").value.trim(), p_fulfilment: ful(), p_payment: pm, p_note: $("co_note").value.trim(), p_coupon: coupon ? coupon.code : null, p_address_id: $("savedAddress").value||null,p_gst:$("gstInvoice").checked,p_slot:ful()==="delivery"?$("coSlot").value||null:null,p_wallet:walletUse()
     };
-    const signature=JSON.stringify(payload); const attemptStore='rp_checkout_'+prof.id;
+    const signature=JSON.stringify({...payload,p_expected_total:expectedTotal}); const attemptStore='rp_checkout_'+prof.id;
     // Persist only the hash of the checkout details, never the address or phone.
     let digest;try{digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature)))).map(x=>x.toString(16).padStart(2,'0')).join('');}catch{digest=null;}
     if (!checkoutAttempt && digest) {try{const prev=JSON.parse(localStorage.getItem(attemptStore)||'null');if(prev?.digest===digest)checkoutAttempt={signature,key:prev.key};}catch{}}
     if(!checkoutAttempt||checkoutAttempt.signature!==signature)checkoutAttempt={signature,key:crypto.randomUUID()};
     if(digest)try{localStorage.setItem(attemptStore,JSON.stringify({digest,key:checkoutAttempt.key}));}catch{}
-    let result;try{result=await db.rpc('place_online_order_v5',{...payload,p_key:checkoutAttempt.key,p_expected_total:Math.round(totals(ful()).pay*100)/100});}catch(err){result={error:err};}
+    let result;try{result=await db.rpc('place_online_order_v5',{...payload,p_key:checkoutAttempt.key,p_expected_total:expectedTotal});}catch(err){result={error:err};}
     const {data:id,error}=result;
     if (error || !id) {
       $("coGo").disabled = false;
@@ -607,7 +610,7 @@
       if (/stock|available|total changed/i.test(message)) { await refreshCart(); if(coupon)await applyCoupon(coupon.code,true); drawCo(); }
       return;
     }
-    let o=null;try{o=(await db.from("orders").select("bill_no,total,delivery_charge,wallet_used").eq("id", id).single()).data;}catch{}
+    let o=null;try{o=(await db.from("orders").select("bill_no,total,delivery_charge,wallet_used,paid,payment_mode").eq("id", id).single()).data;}catch{}
     checkoutAttempt=null; try{localStorage.removeItem(attemptStore);}catch{}
     const amt = o ? inr(Number(o.total) + Number(o.delivery_charge)-Number(o.wallet_used||0)) : "";
     cart = {}; coupon = null; savedCode = ""; saveCoupon(); saveCart(); Object.keys(stock).forEach(repaint); $("dlgCo").close();
@@ -618,7 +621,8 @@
         msg = ok ? `Payment received. Order ${o ? o.bill_no : ""} is confirmed.` : `Payment not completed yet. Your order ${o ? o.bill_no : ""} is held for 45 minutes. You can pay from My orders.`;
       } catch (err) { msg = `${err.message} Your order ${o ? o.bill_no : ""} is held for 45 minutes. You can pay from My orders.`; }
     }
-    if(pm==='direct_upi') {msg='Order placed. UPI payment has not yet been verified. Open My orders to pay or check your payment status.';try{await RP.showDirectUPI(id);}catch(err){RP.toast(err.message,true);}}
+    if(pm==='direct_upi' && o?.paid && Number(o.wallet_used)>0 && Math.round((Number(o.total)+Number(o.delivery_charge)-Number(o.wallet_used))*100)===0){msg=`Order ${o.bill_no} placed. Fully paid with wallet credit. No UPI transfer required.`;}
+    else if(pm==='direct_upi') {msg='Order placed. UPI payment has not yet been verified. Open My orders to pay or check your payment status.';try{await RP.showDirectUPI(id);}catch(err){RP.toast(err.message,true);}}
     $("okMsg").textContent = msg;
     $("coGo").disabled=false; if(pm!=="direct_upi"||!document.getElementById("rpUPIDialog")?.open) $("dlgOk").showModal(); homeBuilt = false; Object.keys(stock).forEach(k => delete stock[k]); apply(route, true);
   };
