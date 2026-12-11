@@ -60,20 +60,22 @@
     const fresh=data||[];if(fresh.length){try{const eligibility=RP.check(await db.rpc('rp74_return_options',{p_orders:fresh.map(o=>o.id)}));const m=new Map((eligibility||[]).map(v=>[v.item_id,v]));for(const o of fresh)for(const i of o.order_items||[]){i.return_option=m.get(i.id)||null;}}catch(err){for(const o of fresh)for(const i of o.order_items||[])i.return_option={reason:'Could not check return eligibility. Contact support.',remaining:0};}}rows = rows.concat(fresh); total = count || 0; draw();
   }
   function draw() {
+    const expanded=new Set([...$("list").querySelectorAll("details[open][data-order-card]")].map(x=>x.dataset.orderCard));
     $("list").innerHTML = rows.map(o => {
       const idx = FLOW.indexOf(RP.stageOf(o)), cancelled = o.status === "cancelled";
       const pay = Number(o.total) + Number(o.delivery_charge || 0);
-      return `<div class="card oc"><div class="row between"><b>${esc(o.bill_no)}</b><span class="badge ${cancelled ? "bad" : o.status === "delivered" || o.status === "completed" ? "ok" : "warn"}">${esc(RP.stageLabel(o))}</span></div>
+      return `<details class="card oc order-card" data-order-card="${esc(o.id)}" ${expanded.has(o.id)?"open":""}><summary class="order-summary"><div class="row between"><b>${esc(o.bill_no)}</b><span class="badge ${cancelled ? "bad" : o.status === "delivered" || o.status === "completed" ? "ok" : "warn"}">${esc(RP.stageLabel(o))}</span></div>
         <div class="muted">${new Date(o.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · ${o.fulfilment === "delivery" ? "Home delivery" : o.fulfilment === "pickup" ? "Store pickup" : "In store"}</div>
         <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode === "direct_upi" ? "Direct UPI" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
+        <div class="row between order-summary-bottom"><span>${(o.order_items||[]).reduce((n,i)=>n+Number(i.qty||0),0)} items</span><span class="order-expand">View order details <span aria-hidden="true">⌄</span></span></div></summary><div class="order-details stack">
         ${!cancelled && idx >= 0 && o.fulfilment === "delivery" ? `<div class="steps" aria-label="Progress">${FLOW.map((_, i) => `<i class="${i <= idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
         ${o.slot_label?`<div class="muted">Delivery slot: ${esc(o.slot_label)}</div>`:""}${cancelled && o.cancel_reason ? `<div class="muted">Reason: ${esc(o.cancel_reason)}</div>` : ""}
         <div>${(o.order_items||[]).map(i=>`<div class="order-line"><span>${esc(i.name)} × ${i.qty}${i.delivered_qty>0&&i.delivered_qty<i.qty?' · '+i.delivered_qty+' delivered':''}</span>${['delivered','completed'].includes(o.status)?(i.return_option&&!i.return_option.reason&&i.return_option.remaining>0?`<button class="btn ghost" data-request="return" data-order="${o.id}" data-item="${i.id}">Return product (${i.return_option.remaining} available)</button>`:`<span class="muted" style="font-size:.8rem">${esc(i.return_option?.reason||'Return eligibility unavailable — contact support')}</span>`):''}${['exchange','replacement'].filter(k=>['delivered','completed'].includes(o.status)&&i[k+'_days']>0&&o.delivered_at&&Date.now()<=Date.parse(o.delivered_at)+i[k+'_days']*86400000).map(k=>`<button class="btn ghost" data-request="${k}" data-order="${o.id}" data-item="${i.id}">${k}</button>`).join('')}</div>`).join('')}</div>
-        ${Number(o.wallet_edit_credit||0)>0?`<p>Order adjustment credited to wallet: ${inr(o.wallet_edit_credit)}</p>`:""}${Number(o.wallet_used||0)>0?`<p>Wallet used: ${inr(o.wallet_used)} · Cash due ${inr(Math.max(0,pay-Number(o.wallet_used)))}</p>`:""}${o.refund_required?'<p class="muted">Refund requires shop review.</p>':''}
+        ${Number(o.wallet_edit_credit||0)>0?`<p>Order adjustment credited to wallet: ${inr(o.wallet_edit_credit)}</p>`:""}${Number(o.wallet_used||0)>0?`<p>Wallet used: ${inr(o.wallet_used)} · ${o.payment_mode==="direct_upi"? (o.paid?"UPI received":"UPI due"):"Cash due"} ${inr(Math.max(0,pay-Number(o.wallet_used)))}</p>`:""}${o.refund_required?'<p class="muted">Refund requires shop review.</p>':''}
         <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-request="help" data-order="${o.id}">Need help</button>${RP.whatsappHelp(o)}${['placed','packed'].includes(o.status)&&!o.assigned_to&&!o.assigned_at?`<button class="btn ghost" data-cancel="${o.id}">Cancel order</button>`:''}<button class="btn ghost" data-v="${o.id}" style="min-height:36px">View bill</button>
         ${o.payment_mode === "razorpay" && !o.paid && o.status === "placed" ? `<button class="btn" data-pay="${o.id}" style="min-height:36px">Pay ${inr(pay)} now</button><span class="badge warn">Awaiting payment</span>` : ""}
-        ${o.payment_mode==='direct_upi'&&!o.paid&&o.status==='placed'?`<button class="btn" data-upi="${o.id}">${o.upi_claimed_at?'View payment':'Pay / submit payment'}</button><span class="badge warn">${o.upi_claimed_at?'Verification pending':'Awaiting UPI payment'}</span>`:''}${o.payment_mode==='direct_upi'&&o.paid?'<span class="badge ok">UPI verified</span>':''}${o.upi_review_note&&!cancelled?`<span class="muted">${esc(o.upi_review_note)}</span>`:''}
-        ${o.payment_mode === "razorpay" && o.paid ? '<span class="badge ok">Paid online</span>' : ""}</div></div>`;
+        ${o.payment_mode==='direct_upi'&&!o.paid&&o.status==='placed'?`<button class="btn" data-upi="${o.id}">${o.upi_claimed_at?'View payment':'Pay / submit payment'}</button><span class="badge warn">${o.upi_claimed_at?'Verification pending':'Awaiting UPI payment'}</span>`:''}${o.payment_mode==='direct_upi'&&o.paid?`<span class="badge ok">${Number(o.wallet_used)>0&&Math.round((pay-Number(o.wallet_used))*100)===0?'Paid by wallet':'UPI verified'}</span>`:''}${o.upi_review_note&&!cancelled?`<span class="muted">${esc(o.upi_review_note)}</span>`:''}
+        ${o.payment_mode === "razorpay" && o.paid ? '<span class="badge ok">Paid online</span>' : ""}</div></div></details>`;
     }).join("") || `<div class="card"><p class="muted">You have no orders yet.</p><a class="btn" href="index.html">Start shopping</a></div>`;
     $("more").classList.toggle("hidden", rows.length >= total);
   }
@@ -99,7 +101,7 @@
   $("close").onclick = () => $("dlg").close();
   $("print").onclick = () => window.print();
   await load(true);
-  const ret=document.createElement("section");ret.id="customerReturns";$("list").after(ret);await RP.action(null,()=>RP.returnPanel(ret,"mine"));
+  const retWrap=document.createElement("details");retWrap.className="card return-history";retWrap.innerHTML='<summary>View return requests</summary><section id="customerReturns"></section>';$("more").parentElement.after(retWrap);await RP.action(null,()=>RP.returnPanel($("customerReturns"),"mine"));
 })();
 </script>
 </body>
